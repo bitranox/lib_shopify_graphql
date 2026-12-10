@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-10
+
 ### Added
 
 - `ShopifyTokenProvider(timeout=...)` bounds the OAuth token request. It defaults to the new
