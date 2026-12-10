@@ -35,7 +35,7 @@ from lib_shopify_graphql.adapters.shopify_sdk import ShopifyGraphQLClient, Shopi
 from lib_shopify_graphql.exceptions import AuthenticationError, GraphQLTimeoutError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator, Iterator
     from pathlib import Path
 
 #: The timeout the adapters are given in these tests.
@@ -58,7 +58,7 @@ ANSWER_BODY = b'{"access_token": "shpat_test", "expires_in": 86399, "scope": "re
 
 
 @contextmanager
-def _serve(handler: Callable[[socket.socket, threading.Event], None]) -> Iterator[int]:
+def _serve(handler: Callable[[socket.socket, threading.Event], None]) -> Generator[int, None, None]:
     """Run ``handler`` for every connection to a fresh 127.0.0.1 listener; yield its port.
 
     On exit every handler is told to stop and joined, so no connection outlives the test.
