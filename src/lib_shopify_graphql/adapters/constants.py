@@ -152,12 +152,12 @@ __all__ = [
     "DEFAULT_MYSQL_PORT",
     "DEFAULT_SKU_CACHE_TABLE",
     "DEFAULT_SKU_CACHE_TTL_SECONDS",
-    "DEFAULT_TOKEN_TIMEOUT_SECONDS",
     # Cache table names
     "DEFAULT_TOKEN_CACHE_TABLE",
     "DEFAULT_TOKEN_EXPIRES_IN_SECONDS",
     # Time constants
     "DEFAULT_TOKEN_REFRESH_MARGIN_SECONDS",
+    "DEFAULT_TOKEN_TIMEOUT_SECONDS",
     "get_default_cache_dir",
     "get_default_sku_cache_path",
     "get_default_token_cache_path",

@@ -134,7 +134,12 @@ def _make_answerer(server_context: ssl.SSLContext) -> Callable[[socket.socket, t
         try:
             with server_context.wrap_socket(conn, server_side=True) as tls:
                 _read_request(tls)
-                tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + str(len(ANSWER_BODY)).encode() + b"\r\nConnection: close\r\n\r\n" + ANSWER_BODY)
+                tls.sendall(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                    + str(len(ANSWER_BODY)).encode()
+                    + b"\r\nConnection: close\r\n\r\n"
+                    + ANSWER_BODY
+                )
         except OSError:
             conn.close()
 
