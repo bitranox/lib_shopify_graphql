@@ -76,6 +76,8 @@ dev = [
   "textual>=8.2.8",
   "import-linter>=2.15",
   "rtoml>=0.14.0",
+  # test-only: tests/test_shopify_sdk_timeouts.py builds a throwaway CA for its local TLS server
+  "cryptography>=50.0.2",
   # Transitive CVE pins
   "certifi>=2026.10.23", # PYSEC-2026-4320
 ]
