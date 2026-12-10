@@ -219,6 +219,8 @@ Concrete implementations that interface with external systems.
 **adapters/shopify_sdk.ShopifyTokenProvider**
 * **Purpose:** Obtain access tokens via OAuth 2.0 client credentials grant
 * **Implements:** TokenProviderPort
+* **Constructor:** `timeout` - seconds the whole token request may take (default
+  `DEFAULT_TOKEN_TIMEOUT_SECONDS`, 30.0); refused unless finite, above 0 and at most 2147483
 * **Input:** shop_url, client_id, client_secret
 * **Output:** Tuple of (access_token, expiration_datetime)
 * **Location:** src/lib_shopify_graphql/adapters/shopify_sdk.py
@@ -393,6 +395,7 @@ Concrete implementations that interface with external systems.
 * **Purpose:** Default configuration values
 * **Constants:**
   - `DEFAULT_GRAPHQL_TIMEOUT_SECONDS` (30.0) - GraphQL request timeout
+  - `DEFAULT_TOKEN_TIMEOUT_SECONDS` (30.0) - OAuth token request timeout
   - `DEFAULT_LOCK_TIMEOUT_SECONDS` (10.0) - Filelock timeout for JSON cache
   - `DEFAULT_CACHE_RETRY_COUNT` (3) - Cache lock acquisition retries
   - `DEFAULT_TOKEN_EXPIRES_IN_SECONDS` (86400) - 24 hours

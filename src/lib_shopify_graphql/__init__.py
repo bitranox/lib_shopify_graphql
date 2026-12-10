@@ -96,6 +96,7 @@ from .__init__conf__ import print_info
 # Adapters
 from .adapters import (
     DEFAULT_GRAPHQL_TIMEOUT_SECONDS,
+    DEFAULT_TOKEN_TIMEOUT_SECONDS,
     PYMYSQL_AVAILABLE,
     CachedSKUResolver,
     CachedTokenProvider,
@@ -227,6 +228,7 @@ from .shopify_client import (
 
 __all__ = [
     "DEFAULT_GRAPHQL_TIMEOUT_SECONDS",
+    "DEFAULT_TOKEN_TIMEOUT_SECONDS",
     "PYMYSQL_AVAILABLE",
     "SEO",
     # Models - Partial Update

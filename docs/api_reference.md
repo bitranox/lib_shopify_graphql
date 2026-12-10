@@ -29,6 +29,41 @@ credentials = ShopifyCredentials(
 session = login(credentials)
 ```
 
+**Timeouts:** the token request and each GraphQL query wait at most 30 seconds by default
+(`DEFAULT_TOKEN_TIMEOUT_SECONDS`, `DEFAULT_GRAPHQL_TIMEOUT_SECONDS`). Each timeout bounds the
+whole request, connecting and reading the reply included. Pass your own adapters to choose
+other limits:
+
+```python
+from lib_shopify_graphql import create_cached_token_provider, login
+from lib_shopify_graphql.adapters import (
+    ShopifyGraphQLClient,
+    ShopifyTokenProvider,
+    get_default_token_cache_path,
+)
+
+session = login(
+    credentials,
+    token_provider=ShopifyTokenProvider(timeout=10),  # AuthenticationError after 10 s
+    graphql_client=ShopifyGraphQLClient(timeout=60),  # GraphQLTimeoutError after 60 s
+)
+
+# A token_provider passed in replaces the default one, token cache included; wrap it to keep
+# caching:
+session = login(
+    credentials,
+    token_provider=create_cached_token_provider(
+        cache_path=get_default_token_cache_path(),
+        delegate=ShopifyTokenProvider(timeout=10),
+    ),
+)
+```
+
+`ShopifyTokenProvider(timeout=...)` accepts a finite number of seconds greater than 0 and at
+most 2147483, and raises `ValueError` (or `TypeError` for a non-number) otherwise. A request
+still running when its timeout expires is not waited for: it ends in a background thread once
+the server closes the connection or its socket's own timeout ends it.
+
 ---
 
 #### `logout(session)`
@@ -1637,7 +1672,9 @@ Location within a GraphQL query where an error occurred.
 
 #### `GraphQLTimeoutError`
 
-GraphQL query exceeded the configured timeout.
+GraphQL query exceeded the configured timeout. The timeout bounds the caller's whole wait,
+so it is raised after about `timeout` seconds even when the server keeps sending a byte now
+and then.
 
 | Attribute | Type | Description |
 |-----------|------|-------------|

@@ -32,6 +32,7 @@ from .cache_json import JsonFileCacheAdapter
 from .cache_mysql import PYMYSQL_AVAILABLE, MySQLCacheAdapter
 from .constants import (
     DEFAULT_GRAPHQL_TIMEOUT_SECONDS,
+    DEFAULT_TOKEN_TIMEOUT_SECONDS,
     get_default_cache_dir,
     get_default_sku_cache_path,
     get_default_token_cache_path,
@@ -48,6 +49,7 @@ from .token_cache import CachedTokenProvider
 __all__ = [
     # Public constants
     "DEFAULT_GRAPHQL_TIMEOUT_SECONDS",
+    "DEFAULT_TOKEN_TIMEOUT_SECONDS",
     "PYMYSQL_AVAILABLE",
     # Resolvers
     "CachedSKUResolver",

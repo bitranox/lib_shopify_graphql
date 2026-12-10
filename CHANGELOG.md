@@ -6,6 +6,26 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `ShopifyTokenProvider(timeout=...)` bounds the OAuth token request. It defaults to the new
+  `DEFAULT_TOKEN_TIMEOUT_SECONDS` (30.0, the value that was hard-coded before) and refuses a
+  value that is not a finite number of seconds greater than 0 and at most 2147483. Pass the
+  provider to `login(credentials, token_provider=...)`, or wrap it with
+  `create_cached_token_provider(cache_path=..., delegate=...)` to keep the token cache.
+
+### Fixed
+
+- `ShopifyGraphQLClient`'s timeout now bounds the call. When it expired, `execute()` raised
+  `GraphQLTimeoutError` only after the hung request had ended on its own, because leaving the
+  thread pool waited for the query thread; a server that sent one byte now and then kept every
+  socket read under the timeout and held the caller as long as it kept sending. The query thread
+  is no longer waited for and finishes in the background.
+- The token request is bounded the same way: a token endpoint that stays silent or trickles its
+  reply makes `obtain_token()` raise `AuthenticationError` after `timeout` seconds instead of
+  waiting for the server. An HTTP error body is read inside that limit too; a cut-off error body
+  used to escape as `http.client.IncompleteRead` instead of `AuthenticationError`.
+
 ## [2.1.3] - 2026-11-12
 
 ### Fixed

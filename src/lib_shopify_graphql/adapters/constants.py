@@ -49,6 +49,10 @@ DEFAULT_MYSQL_CONNECT_TIMEOUT_SECONDS: int = 10
 #: and preventing indefinite hangs
 DEFAULT_GRAPHQL_TIMEOUT_SECONDS: float = 30.0
 
+#: Default timeout for the OAuth token request (client credentials grant)
+#: Same 30 seconds as a GraphQL query: one small POST that a healthy shop answers at once
+DEFAULT_TOKEN_TIMEOUT_SECONDS: float = 30.0
+
 # =============================================================================
 # Network Constants
 # =============================================================================
@@ -148,6 +152,7 @@ __all__ = [
     "DEFAULT_MYSQL_PORT",
     "DEFAULT_SKU_CACHE_TABLE",
     "DEFAULT_SKU_CACHE_TTL_SECONDS",
+    "DEFAULT_TOKEN_TIMEOUT_SECONDS",
     # Cache table names
     "DEFAULT_TOKEN_CACHE_TABLE",
     "DEFAULT_TOKEN_EXPIRES_IN_SECONDS",
