@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import lib_log_rich.runtime
-import orjson
+import pydantic_core
 import rich_click as click
 
 from .. import safe_console
@@ -70,7 +70,7 @@ def _create_images_from_sources(
 def _output_add_image_results(results: list[dict[str, str]], output_format: OutputFormat) -> None:
     """Output image creation results."""
     if output_format == OutputFormat.JSON:
-        safe_console.echo(orjson.dumps({"images": results}, option=orjson.OPT_INDENT_2).decode())
+        safe_console.echo(pydantic_core.to_json({"images": results}, indent=2, inf_nan_mode="null").decode())
     else:
         safe_console.echo(f"\n✓ Added {len(results)} image(s)")
         for img_result in results:
@@ -86,7 +86,7 @@ def _output_reorder_result(result: ImageReorderResult, output_format: OutputForm
     """Output reorder result in requested format."""
     if output_format == OutputFormat.JSON:
         data = {"product_id": result.product_id, "job_id": result.job_id}
-        safe_console.echo(orjson.dumps(data, option=orjson.OPT_INDENT_2).decode())
+        safe_console.echo(pydantic_core.to_json(data, indent=2, inf_nan_mode="null").decode())
     else:
         safe_console.echo(f"✓ Images reordered for product {result.product_id}")
         if result.job_id:
@@ -119,7 +119,7 @@ def _output_delete_image_result(result: ImageDeleteResult, output_format: Output
             "deleted_image_ids": result.deleted_image_ids,
             "deleted_media_ids": result.deleted_media_ids,
         }
-        safe_console.echo(orjson.dumps(data, option=orjson.OPT_INDENT_2).decode())
+        safe_console.echo(pydantic_core.to_json(data, indent=2, inf_nan_mode="null").decode())
     else:
         safe_console.echo(f"✓ Image deleted from product {result.product_id}")
 
@@ -133,7 +133,7 @@ def _output_update_image_result(result: ImageCreateSuccess, output_format: Outpu
             "alt_text": result.alt_text,
             "status": result.status,
         }
-        safe_console.echo(orjson.dumps(data, option=orjson.OPT_INDENT_2).decode())
+        safe_console.echo(pydantic_core.to_json(data, indent=2, inf_nan_mode="null").decode())
     else:
         safe_console.echo(f"✓ Image updated: {result.image_id}")
         safe_console.echo(f"  Alt text: {result.alt_text}")

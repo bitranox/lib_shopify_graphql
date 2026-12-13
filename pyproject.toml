@@ -1,6 +1,6 @@
 [project]
 name = "lib_shopify_graphql"
-version = "2.2.0"
+version = "2.2.1"
 description = "Python library for Shopify GraphQL API interactions"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,9 +18,11 @@ dependencies = [
     "lib_log_rich>=8.2.2",
     "lib_layered_config>=9.0.4",
     "filelock>=4.1.0",
-    "orjson>=3.13.0",
     "httpx2>=2.14.0",
     "pydantic>=2.14.4",
+    # Reads and writes JSON (cache, API bodies, CLI output), imported directly. No version here:
+    # pydantic pins its pydantic-core exactly, and a raised floor could outrun that pin.
+    "pydantic-core",
 ]
 license = { text = "MIT" }
 authors = [{ name = "bitranox", email = "bitranox@gmail.com" }]

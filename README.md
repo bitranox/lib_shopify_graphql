@@ -25,7 +25,7 @@
 - **Metafield Operations** - Delete metafields from products and variants
 - **Token Caching** - Cache OAuth tokens to reduce authentication overhead
 - **SKU Resolution** - Cached SKU-to-GID mapping with ambiguity detection
-- **High Performance** - Uses orjson for fast JSON serialization (3-10x faster than stdlib)
+- **High Performance** - Reads and writes JSON with pydantic-core (Rust), free-threaded builds included
 - **Typed Pydantic models** - Full validation for credentials, products, variants, images
 - **Clean Architecture** - Layered design with ports/adapters for testability
 - **Dependency Injection** - Custom adapters for testing and customization

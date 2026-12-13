@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import pydantic_core
 from filelock import FileLock, Timeout
 
 from .constants import DEFAULT_CACHE_RETRY_COUNT, DEFAULT_LOCK_TIMEOUT_SECONDS
@@ -236,9 +236,9 @@ class JsonFileCacheAdapter:
         if not self.cache_path.exists():
             return {}
         try:
-            raw_data = orjson.loads(self.cache_path.read_bytes())
+            raw_data = pydantic_core.from_json(self.cache_path.read_bytes())
             return {key: CacheEntry.from_dict(entry) for key, entry in raw_data.items()}
-        except orjson.JSONDecodeError as exc:
+        except ValueError as exc:
             logger.error("Cache file corrupted at '%s', resetting cache: %s", self.cache_path, exc)
             # Backup corrupted file for debugging
             backup_path = self.cache_path.with_suffix(".corrupted")
@@ -266,7 +266,7 @@ class JsonFileCacheAdapter:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 
         raw_data = {key: entry.to_dict() for key, entry in cache_data.items()}
-        self.cache_path.write_bytes(orjson.dumps(raw_data, option=orjson.OPT_INDENT_2))
+        self.cache_path.write_bytes(pydantic_core.to_json(raw_data, indent=2, inf_nan_mode="null"))
 
         # Set file permissions to owner read-write only (0o600)
         # This prevents other users from reading cached tokens

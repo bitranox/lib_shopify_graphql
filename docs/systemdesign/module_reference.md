@@ -134,7 +134,7 @@ The library implements **Clean Architecture** with three distinct layers:
 **System Dependencies:**
 * `ShopifyAPI` (>=12.7.0) - Official Shopify Python SDK
 * `pydantic` - Data validation at boundaries
-* `orjson` (>=3.10.0) - High-performance JSON serialization (3-10x faster than stdlib)
+* `pydantic-core` - JSON reading and writing (Rust, free-threaded wheels), through the `pydantic` dependency
 * `rich_click` - CLI with rich output
 * `lib_cli_exit_tools` - Exit code helpers
 * `lib_log_rich` - Structured logging

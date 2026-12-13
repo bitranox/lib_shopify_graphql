@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
-import orjson
+import pydantic_core
 
 from . import safe_console
 from .enums import OutputFormat
@@ -35,7 +35,7 @@ def _exit_section_not_found(section: str) -> NoReturn:
 def _format_toml_value(value: Any) -> str:
     """Render a single value the way the TOML-like human display expects."""
     if isinstance(value, (list, dict)):
-        return orjson.dumps(value).decode()
+        return pydantic_core.to_json(value, inf_nan_mode="null").decode()
     if isinstance(value, str):
         return f'"{value}"'
     return str(value)
@@ -58,7 +58,7 @@ def _display_json(config: Config, section: str | None) -> None:
     section_data = config.get(section, default={})
     if not section_data:
         _exit_section_not_found(section)
-    safe_console.echo(orjson.dumps({section: section_data}, option=orjson.OPT_INDENT_2).decode())
+    safe_console.echo(pydantic_core.to_json({section: section_data}, indent=2, inf_nan_mode="null").decode())
 
 
 def _display_human(config: Config, section: str | None) -> None:

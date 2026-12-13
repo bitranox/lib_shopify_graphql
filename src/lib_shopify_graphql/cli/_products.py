@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import lib_log_rich.runtime
-import orjson
+import pydantic_core
 import rich_click as click
 
 from .. import safe_console
@@ -64,7 +64,7 @@ def _output_product(product: Product, output_format: OutputFormat) -> None:
     """
     if output_format == OutputFormat.JSON:
         data = product.model_dump(mode="json")
-        safe_console.echo(orjson.dumps(data, option=orjson.OPT_INDENT_2).decode())
+        safe_console.echo(pydantic_core.to_json(data, indent=2, inf_nan_mode="null").decode())
     else:
         safe_console.echo(f"\nProduct: {product.title}")
         safe_console.echo("─" * 50)
@@ -84,7 +84,7 @@ def _output_delete_result(result: DeleteProductResult, output_format: OutputForm
     """Output delete result in requested format."""
     if output_format == OutputFormat.JSON:
         data = {"deleted_product_id": result.deleted_product_id, "success": result.success}
-        safe_console.echo(orjson.dumps(data, option=orjson.OPT_INDENT_2).decode())
+        safe_console.echo(pydantic_core.to_json(data, indent=2, inf_nan_mode="null").decode())
     else:
         safe_console.echo(f"\n✓ Product deleted: {result.deleted_product_id}")
 
@@ -98,12 +98,12 @@ def _read_json_input(json_input: str) -> dict[str, object]:
     """Read and parse JSON from stdin, file path, or raw string."""
     try:
         if json_input == "-":
-            return orjson.loads(sys.stdin.read())
+            return pydantic_core.from_json(sys.stdin.read())
         if json_input.startswith("{"):
-            return orjson.loads(json_input)
+            return pydantic_core.from_json(json_input)
         with Path(json_input).open("rb") as f:
-            return orjson.loads(f.read())
-    except orjson.JSONDecodeError as exc:
+            return pydantic_core.from_json(f.read())
+    except ValueError as exc:
         safe_console.echo(f"Invalid JSON: {exc}", err=True)
         raise SystemExit(1) from exc
     except FileNotFoundError:

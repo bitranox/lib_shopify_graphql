@@ -6,6 +6,17 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-13
+
+### Changed
+
+- JSON is read and written with pydantic-core (through the existing `pydantic` dependency) on
+  every interpreter, free-threaded 3.14t and 3.15t included: the token cache file, Admin API
+  request and response bodies, `--json` input and the CLI's JSON output. orjson is no longer a
+  dependency: it ships no free-threaded build and carries four unpatched advisories
+  (PYSEC-2026-4403 to 4406). The output is the same JSON, NaN and infinity still written as
+  `null`; a UTC datetime is written with `Z` rather than `+00:00`.
+
 ## [2.2.0] - 2026-12-10
 
 ### Added

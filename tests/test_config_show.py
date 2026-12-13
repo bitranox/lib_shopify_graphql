@@ -82,7 +82,7 @@ class TestDisplayConfigHumanFormat:
         config_show.display_config(mock_config, format=OutputFormat.HUMAN)
 
         captured = capsys.readouterr()
-        # orjson produces compact JSON without spaces
+        # pydantic-core writes compact JSON without spaces
         assert '["a","b"]' in captured.out
 
     def test_displays_dict_value_as_json(
@@ -96,7 +96,7 @@ class TestDisplayConfigHumanFormat:
         config_show.display_config(mock_config, format=OutputFormat.HUMAN)
 
         captured = capsys.readouterr()
-        # orjson produces compact JSON without spaces
+        # pydantic-core writes compact JSON without spaces
         assert '{"inner":"value"}' in captured.out
 
     def test_displays_non_mapping_section_directly(

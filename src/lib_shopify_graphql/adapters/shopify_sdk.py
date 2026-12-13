@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, NoReturn, TypeVar
 
-import orjson
+import pydantic_core
 
 from ..exceptions import AuthenticationError, GraphQLTimeoutError, SessionNotActiveError
 from .constants import DEFAULT_GRAPHQL_TIMEOUT_SECONDS, DEFAULT_TOKEN_EXPIRES_IN_SECONDS, DEFAULT_TOKEN_TIMEOUT_SECONDS
@@ -192,7 +192,7 @@ class ShopifyTokenProvider:
         """
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - URL is built from a validated .myshopify.com shop_url (see bandit B310 skip)
-                return orjson.loads(response.read())
+                return pydantic_core.from_json(response.read())
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace") if exc.fp else ""
             raise _TokenEndpointHTTPError(exc.code, body) from exc
@@ -346,7 +346,7 @@ class ShopifyGraphQLClient:
         if variables:
             payload["variables"] = variables
 
-        data = orjson.dumps(payload)
+        data = pydantic_core.to_json(payload, inf_nan_mode="null")
         request = urllib.request.Request(  # noqa: S310 - URL is built from a validated .myshopify.com shop_url (see bandit B310 skip)
             endpoint,
             data=data,
@@ -358,7 +358,7 @@ class ShopifyGraphQLClient:
         )
 
         with urllib.request.urlopen(request, timeout=self._get_effective_timeout()) as response:  # noqa: S310 - URL is built from a validated .myshopify.com shop_url (see bandit B310 skip)
-            return orjson.loads(response.read())
+            return pydantic_core.from_json(response.read())
 
     def _execute_with_timeout(
         self,
