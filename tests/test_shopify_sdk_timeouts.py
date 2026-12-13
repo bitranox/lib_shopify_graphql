@@ -20,7 +20,9 @@ import socket
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.request
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -31,7 +33,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from lib_shopify_graphql.adapters import DEFAULT_TOKEN_TIMEOUT_SECONDS
-from lib_shopify_graphql.adapters.shopify_sdk import ShopifyGraphQLClient, ShopifyTokenProvider
+from lib_shopify_graphql.adapters.shopify_sdk import ShopifyGraphQLClient, ShopifyTokenProvider, _timed_out
 from lib_shopify_graphql.exceptions import AuthenticationError, GraphQLTimeoutError
 
 if TYPE_CHECKING:
@@ -411,3 +413,33 @@ class TestGraphQLClientTimeout:
 
         _assert_returned_on_own_deadline(elapsed)
         assert excinfo.value.timeout == TIMEOUT_SECONDS
+
+
+# =============================================================================
+# Which errors are timeouts
+# =============================================================================
+
+#: A request ends with whichever timer fires first, the caller's deadline or the worker's socket
+#: timeout; each of these forms must read as a timeout, and nothing else may.
+_TIMEOUT_FORMS = [
+    pytest.param(FuturesTimeoutError(), True, id="the-deadline"),
+    pytest.param(TimeoutError("The read operation timed out"), True, id="a-socket-read"),
+    pytest.param(
+        urllib.error.URLError(TimeoutError("_ssl.c:1126: The handshake operation timed out")),
+        True,
+        id="a-tls-handshake-urllib-wraps",
+    ),
+    pytest.param(urllib.error.URLError(ConnectionRefusedError(111, "refused")), False, id="a-refused-connection"),
+    pytest.param(urllib.error.URLError("Name or service not known"), False, id="an-unknown-host"),
+    pytest.param(
+        urllib.error.HTTPError("https://shop.example/", 504, "Gateway Timeout", {}, None),  # type: ignore[arg-type]
+        False,
+        id="an-http-error-status",
+    ),
+]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(("error", "is_timeout"), _TIMEOUT_FORMS)
+def test_a_timeout_reads_as_one_in_every_form_it_arrives_in(error: BaseException, is_timeout: bool) -> None:
+    assert _timed_out(error) is is_timeout

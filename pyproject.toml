@@ -15,8 +15,8 @@ dependencies = [
     # not stick - the next `make test` puts it back.
     "click>=8.5.1",
     "lib_cli_exit_tools>=2.5.0",
-    "lib_log_rich>=8.2.2",
-    "lib_layered_config>=9.0.4",
+    "lib_log_rich>=8.3.1",
+    "lib_layered_config>=9.1.0",
     "filelock>=4.1.0",
     "httpx2>=2.14.0",
     "pydantic>=2.14.4",
@@ -79,7 +79,7 @@ dev = [
   "import-linter>=2.15",
   "rtoml>=0.14.0",
   # test-only: tests/test_shopify_sdk_timeouts.py builds a throwaway CA for its local TLS server
-  "cryptography>=51.0.0",
+  "cryptography>=51.0.1",
   # Transitive CVE pins
   "certifi>=2026.11.20", # PYSEC-2026-4320
 ]

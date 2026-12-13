@@ -73,6 +73,24 @@ def _validate_timeout(timeout: object) -> float:
     return seconds
 
 
+def _timed_out(exc: BaseException) -> bool:
+    """Whether ``exc`` reports that a deadline or a socket timeout expired.
+
+    The caller's deadline and the worker's socket timeout have the same length, so either can
+    end a request first. A socket timeout reaches the caller as ``TimeoutError`` from a read,
+    but urllib wraps one during connect or the TLS handshake in a ``URLError``.
+
+    Examples:
+        >>> _timed_out(urllib.error.URLError(TimeoutError("The handshake operation timed out")))
+        True
+        >>> _timed_out(urllib.error.URLError("Name or service not known"))
+        False
+    """
+    if isinstance(exc, (FuturesTimeoutError, TimeoutError)):
+        return True
+    return isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, TimeoutError)
+
+
 def _call_with_deadline(work: Callable[[], _T], timeout: float) -> _T:
     """Run ``work`` on a worker thread; give the caller control back after ``timeout`` seconds.
 
@@ -175,8 +193,10 @@ class ShopifyTokenProvider:
             return self._parse_token_response(result, shop_url)
         except _TokenEndpointHTTPError as exc:
             self._handle_token_error(exc, shop_url)
-        except (FuturesTimeoutError, TimeoutError) as exc:
+        except (FuturesTimeoutError, TimeoutError, urllib.error.URLError) as exc:
             # concurrent.futures.TimeoutError is the builtin TimeoutError only from Python 3.11.
+            if not _timed_out(exc):
+                raise AuthenticationError(f"Failed to obtain access token: {exc}", shop_url=shop_url) from exc
             raise AuthenticationError(
                 f"Failed to obtain access token: no complete answer within {self.timeout} seconds",
                 shop_url=shop_url,
@@ -377,7 +397,9 @@ class ShopifyGraphQLClient:
         timeout_value: float = self.timeout  # type: ignore[assignment]
         try:
             return _call_with_deadline(lambda: self._execute_query(query, variables), timeout_value)
-        except FuturesTimeoutError as exc:
+        except (FuturesTimeoutError, TimeoutError, urllib.error.URLError) as exc:
+            if not _timed_out(exc):
+                raise
             logger.warning("GraphQL query timed out after %ss, query_preview='%s...'", timeout_value, query[:100])
             raise GraphQLTimeoutError(
                 f"GraphQL query timed out after {timeout_value} seconds",
