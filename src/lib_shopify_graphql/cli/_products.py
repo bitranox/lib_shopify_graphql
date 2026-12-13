@@ -96,11 +96,14 @@ def _output_delete_result(result: DeleteProductResult, output_format: OutputForm
 
 def _read_json_input(json_input: str) -> dict[str, object]:
     """Read and parse JSON from stdin, file path, or raw string."""
+    # Text is encoded first: a byte that is not UTF-8 (a lone surrogate from argv or stdin) then
+    # fails as UnicodeEncodeError, a ValueError reported as invalid JSON, where pydantic-core given
+    # the str raises TypeError.
     try:
         if json_input == "-":
-            return pydantic_core.from_json(sys.stdin.read())
+            return pydantic_core.from_json(sys.stdin.read().encode("utf-8"))
         if json_input.startswith("{"):
-            return pydantic_core.from_json(json_input)
+            return pydantic_core.from_json(json_input.encode("utf-8"))
         with Path(json_input).open("rb") as f:
             return pydantic_core.from_json(f.read())
     except ValueError as exc:

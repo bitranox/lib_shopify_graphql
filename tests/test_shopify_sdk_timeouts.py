@@ -42,6 +42,9 @@ if TYPE_CHECKING:
 
 #: The timeout the adapters are given in these tests.
 TIMEOUT_SECONDS = 0.5
+#: The timeout for a server that answers at once. These tests check that the answer arrives, not
+#: how fast, so it is generous: a loaded Windows gate host missed TIMEOUT_SECONDS for a local answer.
+ANSWER_TIMEOUT_SECONDS = 30.0
 #: How long a misbehaving server keeps a connection open before it gives up and closes it.
 #: Far above TIMEOUT_SECONDS, so a caller that waits for the peer is told apart from one that
 #: returns on its own deadline.
@@ -332,7 +335,7 @@ class TestTokenProviderTimeout:
         assert excinfo.value.shop_url == f"127.0.0.1:{silent_port}"
 
     def test_answering_server_returns_the_token(self, answering_port: int) -> None:
-        token, _ = ShopifyTokenProvider(timeout=TIMEOUT_SECONDS).obtain_token(f"127.0.0.1:{answering_port}", "client-id", "client-secret")
+        token, _ = ShopifyTokenProvider(timeout=ANSWER_TIMEOUT_SECONDS).obtain_token(f"127.0.0.1:{answering_port}", "client-id", "client-secret")
 
         assert token == "shpat_test"
 
@@ -397,7 +400,7 @@ class TestGraphQLClientTimeout:
         assert excinfo.value.timeout == TIMEOUT_SECONDS
 
     def test_answering_server_returns_the_response(self, answering_port: int) -> None:
-        client = ShopifyGraphQLClient(timeout=TIMEOUT_SECONDS)
+        client = ShopifyGraphQLClient(timeout=ANSWER_TIMEOUT_SECONDS)
         client.configure(f"127.0.0.1:{answering_port}", "2026-01", "token")
 
         assert client.execute("{ shop { name } }")["data"] == {"shop": {"name": "Test"}}

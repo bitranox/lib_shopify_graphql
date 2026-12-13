@@ -16,11 +16,13 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   dependency: it ships no free-threaded build and carries four unpatched advisories
   (PYSEC-2026-4403 to 4406). The output is the same JSON, NaN and infinity still written as
   `null`; a UTC datetime is written with `Z` rather than `+00:00`.
-- Runtime floors raised: `lib_layered_config>=9.1.0` and `lib_log_rich>=8.3.1`, the releases
+- Runtime floors raised: `lib_layered_config>=9.1.1` and `lib_log_rich>=8.3.1`, the releases
   that dropped orjson too.
 
 ### Fixed
 
+- `--json` text given on the command line or on stdin that holds a byte that is not valid UTF-8
+  is reported as `Invalid JSON` (exit 1); pydantic-core alone raised `TypeError` for it.
 - A GraphQL query whose server stalls during the TLS handshake raises `GraphQLTimeoutError`, as a
   stall anywhere else does. The worker's socket timeout equals the caller's deadline, and when it
   fired first during the handshake urllib's `URLError` reached the caller instead. A token request
