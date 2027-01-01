@@ -89,7 +89,7 @@ class QuantityOutcome(StrEnum):
     Attributes:
         SET: The item holds the quantity.
         STALE: The item holds neither ``change_from`` nor the quantity wanted; ``available`` says what.
-        REFUSED: Shopify refuses this item.
+        REFUSED: Shopify refuses this item; nothing changed.
         NOT_SENT: Shopify did not begin with the write; nothing changed.
         UNCLEAR: The write may have been carried out. Read the quantity before setting it again.
     """

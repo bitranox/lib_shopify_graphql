@@ -82,12 +82,13 @@ def _get_default_graphql_client() -> GraphQLClientPort:
     return _ensure_adapters_cache()["graphql_client"]
 
 
-def _check_graphql_errors(data: dict[str, Any], query: str) -> None:
+def _check_graphql_errors(data: dict[str, Any], query: str, *, beside_result: bool = False) -> None:
     """Check for GraphQL errors in response data and raise if present.
 
     Args:
         data: Raw GraphQL response dict.
         query: The query/mutation string (for error context).
+        beside_result: Whether the reply holds a result as well.
 
     Raises:
         GraphQLError: If the response contains GraphQL errors.
@@ -99,6 +100,7 @@ def _check_graphql_errors(data: dict[str, Any], query: str) -> None:
         f"GraphQL errors: {format_graphql_errors(parsed_errors)}",
         errors=parsed_errors,
         query=query,
+        beside_result=beside_result,
     )
 
 

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 from ..adapters.parsers._reply import PagePosition, ReplyPart
 from ..exceptions import AuthenticationError, GraphQLError, GraphQLTimeoutError, NoUsableAnswerError, SessionNotActiveError, ShopifyError
 from ._common import _check_graphql_errors
-from ._throttle import before_it_began
+from ._throttle import before_it_began, holds_result
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -71,7 +71,8 @@ def ask(session: ShopifySession, query: str, variables: dict[str, Any], *, shape
     try:
         envelope = _Envelope.model_validate(session.execute_graphql(query, variables))
         if envelope.errors:
-            _check_graphql_errors({"errors": [error.model_dump() for error in envelope.errors]}, query)
+            errors = {"errors": [error.model_dump() for error in envelope.errors]}
+            _check_graphql_errors(errors, query, beside_result=holds_result(envelope.data))
         if envelope.data is not None:
             return shape.model_validate(envelope.data)
         problem, may_have_run = "Shopify's reply holds no data", True
@@ -99,7 +100,12 @@ def may_have_run(failure: ShopifyError) -> bool:
     if isinstance(failure, NoUsableAnswerError):
         return failure.may_have_run
     if isinstance(failure, GraphQLError):
-        return not failure.errors or not all(before_it_began((error.extensions or {}).get("code"), error.path) for error in failure.errors)
+        # A result beside the errors shows that Shopify began, whatever the errors say.
+        return (
+            failure.beside_result
+            or not failure.errors
+            or not all(before_it_began((error.extensions or {}).get("code"), error.path) for error in failure.errors)
+        )
     # A timeout leaves it open; a refused login or a closed session sent nothing.
     return isinstance(failure, GraphQLTimeoutError)
 

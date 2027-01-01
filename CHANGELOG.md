@@ -20,7 +20,7 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   in `open_session()`; `login(throttle_retry=...)` takes it too and waits for nothing without it.
 - `set_inventory_quantities(session, quantities, location_id=...)` sets up to 250 quantities per
   request and returns one result per item: set, stale (the item holds neither the quantity named as
-  the one to replace nor the wanted one), refused, not sent, or unclear. Items Shopify refuses are taken out and the
+  the one to replace nor the wanted one), refused, not sent, or unclear (it may have been set). Items Shopify refuses are taken out and the
   others sent again; a write whose answer was lost is asked for once more under the same key.
 - `iter_variant_stock()` reads every variant with the quantity it holds at a location,
   `get_stock_levels()` the quantities of some inventory items, `iter_variant_listings()` every variant

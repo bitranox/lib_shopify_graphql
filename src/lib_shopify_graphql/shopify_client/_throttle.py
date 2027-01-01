@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 #: The code Shopify refuses a query with that only has to wait.
 THROTTLED = "THROTTLED"
@@ -96,6 +96,16 @@ def before_it_began(code: object, path: Sequence[str | int] | None) -> bool:
     return isinstance(code, str) and code in _NOT_BEGUN and len(path or ()) <= 1
 
 
+def holds_result(data: Mapping[str, Any] | None) -> bool:
+    """Tell whether a reply's data holds a result, so that Shopify did begin with the request.
+
+    Example:
+        >>> holds_result({"inventorySetQuantities": {"userErrors": []}}), holds_result({"inventorySetQuantities": None})
+        (True, False)
+    """
+    return any(value is not None for value in (data or {}).values())
+
+
 def is_throttled(reply: dict[str, Any]) -> bool:
     """Tell whether Shopify asks for patience instead of answering, having carried nothing out.
 
@@ -111,9 +121,9 @@ def is_throttled(reply: dict[str, Any]) -> bool:
         # Errors nobody can read are for the caller to judge; they ask for no patience.
         return False
     errors = refused.errors or ()
-    if any(value is not None for value in (refused.data or {}).values()):
+    if holds_result(refused.data):
         return False
     return any(error.code == THROTTLED for error in errors) and all(before_it_began(error.code, error.path) for error in errors)
 
 
-__all__ = ["THROTTLED", "ThrottleRetry", "before_it_began", "is_throttled"]
+__all__ = ["THROTTLED", "ThrottleRetry", "before_it_began", "holds_result", "is_throttled"]

@@ -185,6 +185,9 @@ class ShopifySession:
 
     def _send(self, query: str, variables: dict[str, Any] | None) -> dict[str, Any]:
         """Send the query once."""
+        # Checked at every try: a logout can come while a throttled query waits.
+        if not self._is_active:
+            raise SessionNotActiveError("Session is not active. Please login first.")
         self._session_manager.activate_session(self._raw_session)
         return self._graphql_client.execute(query, variables)
 

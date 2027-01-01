@@ -595,7 +595,7 @@ still hold, or `None` to set it whatever it holds.
 |-------------------|---------|
 | `SET` | The item holds the quantity |
 | `STALE` | It holds neither `change_from` nor the wanted quantity |
-| `REFUSED` | Shopify refused this item |
+| `REFUSED` | Shopify refused this item the first time it was sent; nothing changed |
 | `NOT_SENT` | The request did not run; nothing changed |
 | `UNCLEAR` | The request may have run: read the item again before acting |
 

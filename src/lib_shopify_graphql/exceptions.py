@@ -289,6 +289,7 @@ class GraphQLError(ShopifyError):
         errors: List of structured GraphQLErrorEntry objects.
         query: The GraphQL query that caused the error.
         message: Human-readable error description.
+        beside_result: Whether the reply held a result as well, so the request was carried out at least in part.
     """
 
     def __init__(
@@ -297,6 +298,7 @@ class GraphQLError(ShopifyError):
         *,
         errors: list[GraphQLErrorEntry] | None = None,
         query: str | None = None,
+        beside_result: bool = False,
     ) -> None:
         """Initialize GraphQL error.
 
@@ -304,10 +306,12 @@ class GraphQLError(ShopifyError):
             message: Human-readable error description.
             errors: List of structured GraphQLErrorEntry objects.
             query: The GraphQL query that caused the error.
+            beside_result: Whether the reply held a result as well.
         """
         super().__init__(message)
         self.errors = errors or []
         self.query = query
+        self.beside_result = beside_result
         self.message = message
 
 

@@ -146,9 +146,10 @@ def _send(writer: _Writer, part: Sequence[QuantityToSet]) -> list[_Said]:
             waiting = []
             break
         stale += [waiting[place] for place in verdict.stale]
-        if round_ or verdict.sent_before:
+        again = bool(round_) or verdict.sent_before
+        if again:
             sent_before.update(waiting[place] for place in verdict.stale)
-        said.update({waiting[place]: refusal for place, refusal in verdict.refused.items()})
+        said.update({waiting[place]: _open_end(refusal) if again else refusal for place, refusal in verdict.refused.items()})
         waiting = [number for place, number in enumerate(waiting) if place not in {*verdict.stale, *verdict.refused}]
     used_up = _Said(QuantityOutcome.UNCLEAR, f"Shopify refused other items {ROUNDS_MAX} times")
     said.update(dict.fromkeys(waiting, used_up))
@@ -157,9 +158,13 @@ def _send(writer: _Writer, part: Sequence[QuantityToSet]) -> list[_Said]:
     return [said[number] for number in range(len(part))]
 
 
+#: The outcomes that say the item holds what it held.
+_NOTHING_CHANGED = frozenset({QuantityOutcome.NOT_SENT, QuantityOutcome.REFUSED})
+
+
 def _open_end(said: _Said) -> _Said:
-    """What is left of "nothing changed" once an earlier round or try has sent the entry."""
-    return replace(said, outcome=QuantityOutcome.UNCLEAR) if said.outcome is QuantityOutcome.NOT_SENT else said
+    """What is left of "nothing changed" or "refused" once an earlier round or try has sent the entry."""
+    return replace(said, outcome=QuantityOutcome.UNCLEAR) if said.outcome in _NOTHING_CHANGED else said
 
 
 def _unusable(entry: QuantityToSet) -> _Said | None:

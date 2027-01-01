@@ -184,7 +184,9 @@ def test_shopify_is_not_asked_without_end() -> None:
     entries = [QuantityToSet(inventory_item_id=str(number), quantity=1, change_from=0) for number in range(1, 13)]
     client = Client([refusal(at(0, "INVALID_INVENTORY_ITEM")) for _round in range(20)])
     results = send(client, *entries)
-    assert outcomes(results) == ["refused"] * 10 + ["unclear"] * 2
+    # Only of the first round can anybody say that nothing was sent before.
+    assert outcomes(results) == ["refused"] + ["unclear"] * 11
+    assert [each.detail for each in results[:10]] == ["entry 0"] * 10
     assert len(client.sent) == 10
 
 
@@ -413,6 +415,34 @@ def test_an_error_code_of_another_type_keeps_what_was_set_before() -> None:
     many = [QuantityToSet(inventory_item_id=str(number), quantity=1, change_from=0) for number in range(1, 252)]
     odd = {"errors": [{"message": "m", "extensions": {"code": ["X"]}}]}
     assert outcomes(send(Client([DONE, odd, odd]), *many)) == ["set"] * 250 + ["unclear"]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("code", ["THROTTLED", "ACCESS_DENIED"])
+@pytest.mark.parametrize("path", [None, ["inventorySetQuantities"]], ids=["no path", "the write's path"])
+def test_an_error_beside_a_result_is_settled_by_a_second_try(code: str, path: list[str] | None) -> None:
+    answer = {**DONE, "errors": [{"message": "w", "path": path, "extensions": {"code": code}}]}
+    client = Client([answer, DONE])
+    assert outcomes(send(client, ONE)) == ["set"]
+    assert [key for key, _items in written(client)] == ["key-1", "key-1"]
+    assert outcomes(send(Client([answer, answer]), ONE)) == ["unclear"]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("data", [None, {"inventorySetQuantities": None}], ids=["no data", "no result"])
+def test_an_error_inside_a_result_that_did_not_come_leaves_it_open(data: dict[str, Any] | None) -> None:
+    error = {"message": "w", "path": ["inventorySetQuantities", "userErrors"], "extensions": {"code": "THROTTLED"}}
+    answer = {"data": data, "errors": [error]}
+    assert outcomes(send(Client([answer, DONE]), ONE)) == ["set"]
+    assert outcomes(send(Client([answer, answer]), ONE)) == ["unclear"]
+
+
+@pytest.mark.os_agnostic
+def test_an_item_refused_after_it_was_sent_before_may_have_been_set() -> None:
+    refused = refusal(at(0, "ITEM_NOT_STOCKED_AT_LOCATION"))
+    (after_a_lost_answer,) = send(Client([late(), refused]), ONE)
+    assert (after_a_lost_answer.outcome.value, after_a_lost_answer.code) == ("unclear", "ITEM_NOT_STOCKED_AT_LOCATION")
+    assert outcomes(send(Client([refused, refused]), ONE, TWO)) == ["refused", "unclear"]
 
 
 @pytest.mark.os_agnostic

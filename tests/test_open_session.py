@@ -396,6 +396,16 @@ def test_login_waits_only_when_told_to() -> None:
 
 
 @pytest.mark.os_agnostic
+def test_a_throttled_query_is_not_sent_once_login_s_session_is_closed() -> None:
+    client = Client([ANSWER, THROTTLED, ANSWER])
+    policy = ThrottleRetry(sleep=lambda _seconds: logout(session))
+    session = login(app_login(), token_provider=Tokens(), graphql_client=client, throttle_retry=policy)
+    with pytest.raises(SessionNotActiveError):
+        session.execute_graphql(QUERY)
+    assert client.answers == [ANSWER]
+
+
+@pytest.mark.os_agnostic
 @pytest.mark.parametrize(("pause", "tries"), [(-1.0, 6), (float("nan"), 6), (5.0, 0)])
 def test_a_senseless_policy_is_refused(pause: float, tries: int) -> None:
     with pytest.raises(ValueError, match="must be"):
