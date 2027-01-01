@@ -12,6 +12,7 @@ from ._asking import ask, pages
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
     from ..models import Order, OrderLine
     from ._session import ShopifySession
 

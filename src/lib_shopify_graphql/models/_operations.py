@@ -407,14 +407,17 @@ class UserErrorData(BaseModel):
     def _normalize_field_to_strings(  # type: ignore[reportUnknownVariableType]
         cls, data: Any
     ) -> Any:
-        """Convert integer indices in field path to strings.
+        """Convert integer indices in field path to strings, and a missing path to an empty one.
 
         Shopify may return field paths like ["variants", 0, "price"] with integer
-        array indices. This validator normalizes them to strings.
+        array indices. This validator normalizes them to strings. An error about the whole request
+        carries ``field: null``.
         """
         if not isinstance(data, dict) or "field" not in data:
             return data  # type: ignore[reportUnknownVariableType]
-        field_value: list[Any] = data["field"]  # type: ignore[reportUnknownVariableType]
+        field_value: list[Any] | None = data["field"]  # type: ignore[reportUnknownVariableType]
+        if field_value is None:
+            field_value = []
         if not isinstance(field_value, list):
             return data  # type: ignore[reportUnknownVariableType]
         # Don't mutate input, create a new dict with normalized field

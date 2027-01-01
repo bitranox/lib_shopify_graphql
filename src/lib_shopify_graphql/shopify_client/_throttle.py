@@ -9,7 +9,9 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel, ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,6 +57,18 @@ class ThrottleRetry:
         return reply
 
 
+class _Extensions(BaseModel):
+    code: str | None = None
+
+
+class _Error(BaseModel):
+    extensions: _Extensions | None = None
+
+
+class _Refused(BaseModel):
+    errors: tuple[_Error, ...] | None = None
+
+
 def is_throttled(reply: dict[str, Any]) -> bool:
     """Tell whether Shopify asks for patience instead of answering.
 
@@ -64,9 +78,12 @@ def is_throttled(reply: dict[str, Any]) -> bool:
         >>> is_throttled({"data": {}})
         False
     """
-    errors: list[dict[str, Any]] = reply.get("errors") or []
-    extensions: list[dict[str, Any]] = [error.get("extensions") or {} for error in errors]
-    return any(extension.get("code") == THROTTLED for extension in extensions)
+    try:
+        refused = _Refused.model_validate(reply)
+    except ValidationError:
+        # Errors nobody can read are for the caller to judge; they ask for no patience.
+        return False
+    return any(error.extensions is not None and error.extensions.code == THROTTLED for error in refused.errors or ())
 
 
 __all__ = ["THROTTLED", "ThrottleRetry", "is_throttled"]

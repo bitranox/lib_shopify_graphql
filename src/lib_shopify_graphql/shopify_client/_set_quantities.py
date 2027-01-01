@@ -21,6 +21,7 @@ from ._stock import get_stock_levels
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
+
     from ..models import QuantityToSet
     from ._session import ShopifySession
 

@@ -16,6 +16,7 @@ from ._throttle import THROTTLED
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
     from ._session import ShopifySession
 
 ReplyT = TypeVar("ReplyT", bound=ReplyPart)
@@ -47,7 +48,8 @@ def ask(session: ShopifySession, query: str, variables: dict[str, Any], *, shape
     # Raised after the try statement: the caught error can quote the reply, and a reply can name a buyer.
     try:
         raw = session.execute_graphql(query, variables)
-        if isinstance(raw.get("errors", []), list):
+        errors: list[object] = raw["errors"] if isinstance(raw.get("errors"), list) else []
+        if "errors" not in raw or (errors == raw["errors"] and all(isinstance(each, dict) for each in errors)):
             _check_graphql_errors(raw, query)
             if raw.get("data") is not None:
                 return shape.model_validate(raw["data"])

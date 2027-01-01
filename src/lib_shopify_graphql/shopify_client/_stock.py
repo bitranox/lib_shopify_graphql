@@ -14,6 +14,7 @@ from ._orders import check_page_size
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
+
     from ..models import VariantListing, VariantStock
     from ._session import ShopifySession
 
