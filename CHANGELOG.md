@@ -31,9 +31,13 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   session's login.
 - `NoUsableAnswerError`, a `ShopifyError` of the functions above: Shopify could not be reached or its
   reply cannot be used. `may_have_run` tells whether the request may still have been carried out.
+- `GraphQLError.beside_result` is true when one of the functions above got errors and a result in the
+  same reply, so the request was carried out at least in part. False does not rule that out.
 
 ### Changed
 
+- A session from `login()` sends nothing any more after `logout()`: `execute_graphql()` raises
+  `SessionNotActiveError`, also when the logout comes while a throttled query waits.
 - `set_inventory()` and `adjust_inventory()` send the form API version 2026-07 requires: an
   idempotency key, and `changeFromQuantity: null` in place of `ignoreCompareQuantity`, which that
   version no longer knows. Checked against the schemas of 2026-01, 2026-04, 2026-07 and 2026-10; the
