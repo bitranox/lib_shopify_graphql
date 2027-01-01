@@ -21,7 +21,10 @@
 - **Image Management** - Add, update, delete, and reorder product images (URL or file upload)
 - **Partial Updates** - UNSET sentinel pattern for updating only specified fields
 - **Bulk Operations** - Update multiple variants in a single API call
-- **Inventory Management** - Set or adjust inventory with location fallback
+- **Inventory Management** - Set or adjust inventory with location fallback, or set 250 items per request with one result each
+- **Orders** - Read orders with their lines, by the time they changed; buyer data only on request
+- **Stock and product pages** - Read every variant with its quantity at a location, or with its product's page
+- **Sessions that last** - `open_session()` renews its own token and waits when Shopify throttles
 - **Metafield Operations** - Delete metafields from products and variants
 - **Token Caching** - Cache OAuth tokens to reduce authentication overhead
 - **SKU Resolution** - Cached SKU-to-GID mapping with ambiguity detection
@@ -232,6 +235,38 @@ adjust_inventory(session, "SKU-12345", delta=-5)
 
 logout(session)
 ```
+
+---
+
+## Orders and Stock
+
+`open_session()` suits a service that keeps running: it renews its token by itself and waits when
+Shopify throttles. Every function also takes a session from `login()`.
+
+```python
+from datetime import datetime, timedelta, timezone
+
+from lib_shopify_graphql import QuantityToSet, iter_orders, iter_variant_stock, open_session, set_inventory_quantities
+
+session = open_session(credentials)
+
+# Orders changed since yesterday, each with all its lines
+since = datetime.now(timezone.utc) - timedelta(days=1)
+for order in iter_orders(session, updated_since=since):
+    for line in order.lines:
+        print(order.name, line.sku, line.current_quantity)
+
+# Set the quantity of every tracked variant that holds more than 10 to 10
+quantities = [
+    QuantityToSet(inventory_item_id=held.inventory_item_id, quantity=10, change_from=held.available)
+    for held in iter_variant_stock(session, location_id="123")
+    if held.tracked and held.available is not None and held.available > 10
+]
+for result in set_inventory_quantities(session, quantities, location_id="123"):
+    print(result.inventory_item_id, result.outcome.value, result.detail)
+```
+
+With `change_from`, an item sold in the meantime is left alone and reported as `stale`.
 
 ---
 

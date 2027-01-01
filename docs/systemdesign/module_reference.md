@@ -39,6 +39,12 @@ for interacting with the Shopify GraphQL Admin API using Clean Architecture prin
 * src/lib_shopify_graphql/shopify_client/_variants.py
 * src/lib_shopify_graphql/shopify_client/_variants_bulk.py
 * src/lib_shopify_graphql/shopify_client/_inventory.py
+* src/lib_shopify_graphql/shopify_client/_lasting.py
+* src/lib_shopify_graphql/shopify_client/_throttle.py
+* src/lib_shopify_graphql/shopify_client/_asking.py
+* src/lib_shopify_graphql/shopify_client/_orders.py
+* src/lib_shopify_graphql/shopify_client/_stock.py
+* src/lib_shopify_graphql/shopify_client/_set_quantities.py
 * src/lib_shopify_graphql/shopify_client/_images.py
 * src/lib_shopify_graphql/shopify_client/_metafields.py
 * src/lib_shopify_graphql/shopify_client/_cache.py
@@ -547,6 +553,18 @@ Core functions exposed to users.
 * **Output:** InventoryLevel Pydantic model
 * **Raises:** SessionNotActiveError, VariantNotFoundError, GraphQLError
 * **Location:** src/lib_shopify_graphql/shopify_client.py
+
+**shopify_client._lasting, ._throttle**
+* **Purpose:** `open_session`: a session that fetches and renews its own token; `ThrottleRetry`: one place where a throttled query waits
+* **Why apart from login():** `login()` checks the token with a query and builds the configured SKU resolver, which can create a cache directory
+
+**shopify_client._asking**
+* **Purpose:** One reply in the shape asked for or one kind of failure, and page after page; `may_have_run` tells a write that surely did not run from one that may have
+* **Why:** a reply can name a buyer, so its errors quote nothing of it and carry no cause
+
+**shopify_client._orders, ._stock, ._set_quantities**
+* **Purpose:** Orders; variants with their stock or their product page; many quantities in one write with one result per item
+* **Reply shapes:** adapters/parsers/_orders.py, adapters/parsers/_stock.py; queries: adapters/order_queries.py, adapters/variant_queries.py
 
 **shopify_client.delete_metafield**
 * **Purpose:** Delete a single metafield by owner + namespace + key

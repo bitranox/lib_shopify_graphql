@@ -9,7 +9,7 @@ from email.message import Message
 from typing import Any
 
 import pytest
-from shopify_stand_ins import THROTTLED, Client, session_on
+from shopify_stand_ins import THROTTLED, Client, Tokens, app_login, session_on
 
 from lib_shopify_graphql import (
     GraphQLError,
@@ -19,6 +19,7 @@ from lib_shopify_graphql import (
     PostalAddress,
     SessionNotActiveError,
     iter_orders,
+    login,
     logout,
 )
 
@@ -282,7 +283,10 @@ def test_a_list_that_names_no_next_page_ends_in_an_error(cursors: list[str | Non
 
 @pytest.mark.os_agnostic
 def test_a_closed_session_reads_nothing() -> None:
-    session = session_on(Client())
-    logout(session)
-    with pytest.raises(SessionNotActiveError):
-        list(iter_orders(session))
+    shop = {"data": {"shop": {"name": "Test"}}}
+    client = Client([shop])
+    for session in (session_on(Client()), login(app_login(), token_provider=Tokens(), graphql_client=client)):
+        logout(session)
+        with pytest.raises(SessionNotActiveError):
+            list(iter_orders(session))
+    assert len(client.sent) == 1

@@ -66,6 +66,29 @@ the server closes the connection or its socket's own timeout ends it.
 
 ---
 
+#### `open_session(credentials, *, timeout=DEFAULT_GRAPHQL_TIMEOUT_SECONDS, throttle_retry=ThrottleRetry(), token_provider=None, graphql_client=None)`
+
+Open a session that keeps itself logged in, for a service that runs for days. Nothing is sent and no
+file is written until the first query; that query fetches a token. The token is renewed five minutes
+before its end, and once when Shopify answers HTTP 401. The session can be used from several threads.
+
+**Parameters:**
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `credentials` | `ShopifyCredentials` | *required* | The app's login |
+| `timeout` | `float` | `DEFAULT_GRAPHQL_TIMEOUT_SECONDS` | Seconds one request may take, a token request included |
+| `throttle_retry` | `ThrottleRetry \| None` | `ThrottleRetry()` | How to wait when Shopify throttles; `None` does not wait |
+| `token_provider` | `TokenProviderPort \| None` | `None` | Custom token provider |
+| `graphql_client` | `GraphQLClientPort \| None` | `None` | Custom GraphQL client |
+
+**Returns:** `ShopifySession`. It has no SKU resolver of its own: pass `sku_resolver=` to a function
+that takes a SKU.
+
+`ThrottleRetry(pause=5.0, tries=6)` asks a throttled query up to `tries` times, `pause` seconds apart.
+`login()` takes it as `throttle_retry=` too, and does not wait without it.
+
+---
+
 #### `logout(session)`
 
 Terminate an active Shopify session.
@@ -536,6 +559,121 @@ level = adjust_inventory(session, "SKU-12345", delta=10)
 # Remove 5 units
 level = adjust_inventory(session, "SKU-12345", delta=-5, reason="damaged")
 ```
+
+---
+
+#### `set_inventory_quantities(session, quantities, *, location_id, reason=InventoryReason.CORRECTION, new_key=...)`
+
+Set the available quantity of many inventory items at one location, up to 250 per request.
+
+Shopify refuses a request as a whole and names the items at fault; the others are sent again without
+them. Only a closed session is raised. Every other failure is the outcome of the items it concerns, so
+the results of earlier requests are never lost.
+
+**Parameters:**
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `session` | `ShopifySession` | *required* | Active Shopify session |
+| `quantities` | `Sequence[QuantityToSet]` | *required* | The items, each named once |
+| `location_id` | `str` | *required* | Location GID or number |
+| `reason` | `InventoryReason` | `CORRECTION` | Reason for the change |
+| `new_key` | `Callable[[], str]` | a random UUID | Makes the idempotency key of one request |
+
+`QuantityToSet(inventory_item_id, quantity, change_from)`: `change_from` is the quantity the item must
+still hold, or `None` to set it whatever it holds.
+
+**Returns:** `tuple[QuantityResult, ...]`, one per item in the order given, with `inventory_item_id`,
+`outcome`, `detail`, `code` (Shopify's error code) and `available` (what a stale item holds now).
+
+| `QuantityOutcome` | Meaning |
+|-------------------|---------|
+| `SET` | The item holds the quantity |
+| `STALE` | It no longer held `change_from`, and was left alone |
+| `REFUSED` | Shopify refused this item |
+| `NOT_SENT` | The request did not run; nothing changed |
+| `UNCLEAR` | The request may have run: read the item again before acting |
+
+```python
+from lib_shopify_graphql import QuantityToSet, set_inventory_quantities
+
+wanted = [QuantityToSet(inventory_item_id="11", quantity=4, change_from=5)]
+for result in set_inventory_quantities(session, wanted, location_id="123"):
+    print(result.inventory_item_id, result.outcome.value, result.detail)
+```
+
+---
+
+### Orders
+
+#### `iter_orders(session, *, updated_since=None, query=None, with_buyer=False, page_size=50)`
+
+Read orders one by one, the one changed longest ago first, each with all its lines. One page is held in
+memory at a time. An order that changes during the read can come twice; the later one is the newer.
+
+The app needs the `read_orders` access. Without `read_all_orders` Shopify names only the orders of the
+last 60 days, and does not say that there are older ones.
+
+**Parameters:**
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `session` | `ShopifySession` | *required* | Active Shopify session |
+| `updated_since` | `datetime \| None` | `None` | Only orders changed then or later; needs a time zone |
+| `query` | `str \| None` | `None` | Shopify search, such as `financial_status:paid`; joined with `updated_since` |
+| `with_buyer` | `bool` | `False` | Read e-mail and addresses too (protected customer data: the app needs access) |
+| `page_size` | `int` | `50` | Orders per request, 1 to 250 |
+
+**Yields:** `Order`, with
+
+- `id`, `name`, `created_at`, `updated_at`, `cancelled_at`, `closed_at`, `test`
+- `financial_status`, `fulfillment_status`: Shopify's own words, as plain text
+- `total`, `current_total`, `subtotal`, `shipping`, `tax`, `discounts`, `refunded`: `Money` in the
+  shop's currency
+- `lines`: `OrderLine` with `id`, `sku`, `title`, `variant_id`, `quantity` (ordered),
+  `current_quantity` (without what was removed or refunded), `unfulfilled_quantity`,
+  `requires_shipping`, `unit_price`, `discounted_unit_price`, `discounted_total`
+- `buyer`: `OrderBuyer` with `email`, `shipping_address` and `billing_address` (`PostalAddress`), or
+  `None` without `with_buyer`
+
+**Raises:** `ValueError` at once for a time without a time zone or a page size out of range;
+`NoUsableAnswerError`, `GraphQLError`, `GraphQLTimeoutError`, `AuthenticationError` or
+`SessionNotActiveError` while reading.
+
+```python
+from datetime import datetime, timedelta, timezone
+
+from lib_shopify_graphql import iter_orders
+
+since = datetime.now(timezone.utc) - timedelta(days=1)
+for order in iter_orders(session, updated_since=since):
+    print(order.name, [(line.sku, line.current_quantity) for line in order.lines])
+```
+
+---
+
+### Variant Stock and Product Pages
+
+#### `iter_variant_stock(session, *, location_id, page_size=100)`
+
+Read every variant of the shop with what it holds at one location: `VariantStock` with `variant_id`,
+`sku`, `inventory_item_id`, `tracked`, `stocked` and `available`. Shopify also says how many variants
+there are; when another number came, `NoUsableAnswerError` is raised after the last one, so act on the
+result only once the loop is through.
+
+#### `get_stock_levels(session, inventory_item_ids, *, location_id)`
+
+Read what some inventory items hold at one location. Returns the available pieces by the item's GID;
+an item Shopify does not know, or that is not stocked there, is missing.
+
+#### `iter_variant_listings(session, *, page_size=250)`
+
+Read every variant with its product: `VariantListing` with `variant_id`, `sku`, `product_id`, `handle`,
+`status` and `online_store_url` (`None` when the product has no page in the online store).
+
+#### `find_variant_listings(session, sku, *, limit=10)`
+
+Search the variants with a SKU, in one request. Returns `VariantMatches` with `listings` and `complete`
+(whether these are all). Shopify's search ignores case and can name near matches: compare the SKUs
+when it matters.
 
 ---
 
@@ -1510,6 +1648,17 @@ try:
 except ShopifyError as e:
     print(f"Shopify operation failed: {e}")
 ```
+
+---
+
+#### `NoUsableAnswerError`
+
+Shopify could not be reached, or its reply cannot be used. Raised by the functions that read orders,
+stock and product pages.
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `may_have_run` | `bool` | Whether Shopify may have carried out the request |
 
 ---
 

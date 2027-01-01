@@ -6,6 +6,41 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `iter_orders(session, updated_since=..., query=..., with_buyer=False)` reads orders page by page,
+  each with all its lines, amounts and statuses. The buyer's e-mail and addresses are asked for only
+  with `with_buyer=True`; the query does not name them otherwise. New models `Order`, `OrderLine`,
+  `OrderBuyer` and `PostalAddress`.
+- `open_session(credentials)` opens a session for a service that keeps running: it asks for a token
+  when the first query needs one, renews it five minutes before its end and once after HTTP 401,
+  writes no file and can be used from several threads. Every function takes it like a session from
+  `login()`.
+- `ThrottleRetry(pause=5.0, tries=6)` waits and asks again when Shopify answers `THROTTLED`. It is on
+  in `open_session()`; `login(throttle_retry=...)` takes it too and waits for nothing without it.
+- `set_inventory_quantities(session, quantities, location_id=...)` sets up to 250 quantities per
+  request and returns one result per item: set, stale (the item no longer holds the quantity named as
+  the one to replace), refused, not sent, or unclear. Items Shopify refuses are taken out and the
+  others sent again; a write whose answer was lost is asked for once more under the same key.
+- `iter_variant_stock()` reads every variant with the quantity it holds at a location,
+  `get_stock_levels()` the quantities of some inventory items, `iter_variant_listings()` every variant
+  with its product's page, and `find_variant_listings()` the ones with a SKU.
+- `NoUsableAnswerError`, a `ShopifyError` of the functions above: Shopify could not be reached or its
+  reply cannot be used. `may_have_run` tells whether the request may still have been carried out.
+
+### Changed
+
+- `set_inventory()` and `adjust_inventory()` send the form API version 2026-07 requires: an
+  idempotency key, and `changeFromQuantity: null` in place of `ignoreCompareQuantity`, which that
+  version no longer knows. Checked against the schemas of 2026-01, 2026-04, 2026-07 and 2026-10; the
+  default version stays 2026-01.
+- A refused inventory write names every reason with Shopify's error code, not only the first.
+
+### Fixed
+
+- A mutation error Shopify reports for the whole request (`field: null`) keeps its message; the
+  caller got a validation error about `field` instead.
+
 ## [2.2.1] - 2026-12-13
 
 ### Changed
