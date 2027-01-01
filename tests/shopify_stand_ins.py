@@ -66,15 +66,13 @@ class Client:
 
 def app_login() -> ShopifyCredentials:
     """Return the login of an app that gets its tokens by client credentials."""
-    return ShopifyCredentials(shop_url="test-shop.myshopify.com", client_id="an-id", client_secret="not-a-secret")  # noqa: S106 - a made-up value
+    return ShopifyCredentials(shop_url="test-shop.myshopify.com", client_id="an-id", client_secret="not-a-secret")
 
 
 def session_on(client: Client, *, pauses: list[float] | None = None) -> ShopifySession:
     """Open a session on ``client``; a throttled query is asked again at once, each pause recorded."""
     waited = pauses if pauses is not None else []
-    return open_session(
-        app_login(), throttle_retry=ThrottleRetry(sleep=waited.append), token_provider=Tokens(), graphql_client=client
-    )
+    return open_session(app_login(), throttle_retry=ThrottleRetry(sleep=waited.append), token_provider=Tokens(), graphql_client=client)
 
 
 if TYPE_CHECKING:

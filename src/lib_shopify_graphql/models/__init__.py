@@ -88,6 +88,20 @@ from ._operations import (
     UpdateSuccess,
     VariantUpdateRequest,
 )
+from ._orders import (
+    Order,
+    OrderBuyer,
+    OrderLine,
+    PostalAddress,
+)
+from ._stock import (
+    QuantityOutcome,
+    QuantityResult,
+    QuantityToSet,
+    VariantListing,
+    VariantMatches,
+    VariantStock,
+)
 
 __all__ = [
     "SEO",
@@ -124,8 +138,12 @@ __all__ = [
     "MetafieldInput",
     "MetafieldType",
     "Money",
+    "Order",
+    "OrderBuyer",
+    "OrderLine",
     # Pagination models
     "PageInfo",
+    "PostalAddress",
     "PriceRange",
     "Product",
     "ProductConnection",
@@ -137,6 +155,9 @@ __all__ = [
     "ProductUpdate",
     "ProductUpdateRequest",
     "ProductVariant",
+    "QuantityOutcome",
+    "QuantityResult",
+    "QuantityToSet",
     "SelectedOption",
     "ShopifyCredentials",
     "ShopifySessionInfo",
@@ -144,6 +165,9 @@ __all__ = [
     "UnsetType",
     "UpdateFailure",
     "UpdateSuccess",
+    "VariantListing",
+    "VariantMatches",
+    "VariantStock",
     "VariantUpdate",
     "VariantUpdateRequest",
     "WeightUnit",

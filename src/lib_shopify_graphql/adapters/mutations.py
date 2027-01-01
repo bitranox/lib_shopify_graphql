@@ -266,8 +266,8 @@ Returns the ID of the deleted product.
 
 
 INVENTORY_SET_QUANTITIES_MUTATION = """
-mutation InventorySetQuantities($input: InventorySetQuantitiesInput!) {
-    inventorySetQuantities(input: $input) {
+mutation InventorySetQuantities($input: InventorySetQuantitiesInput!, $key: String!) {
+    inventorySetQuantities(input: $input) @idempotent(key: $key) {
         inventoryAdjustmentGroup {
             createdAt
             reason
@@ -278,6 +278,7 @@ mutation InventorySetQuantities($input: InventorySetQuantitiesInput!) {
             }
         }
         userErrors {
+            code
             field
             message
         }
@@ -291,7 +292,6 @@ Input structure:
 input InventorySetQuantitiesInput {
     name: String!  # Name for the change (e.g., "available")
     reason: String!  # Reason for the change
-    ignoreCompareQuantity: Boolean  # Skip optimistic locking
     quantities: [InventoryQuantityInput!]!
 }
 
@@ -299,6 +299,7 @@ input InventoryQuantityInput {
     inventoryItemId: ID!
     locationId: ID!
     quantity: Int!
+    changeFromQuantity: Int  # The quantity to replace; an explicit null skips the comparison
 }
 ```
 
@@ -312,8 +313,8 @@ Common reasons:
 
 
 INVENTORY_ADJUST_QUANTITIES_MUTATION = """
-mutation InventoryAdjustQuantities($input: InventoryAdjustQuantitiesInput!) {
-    inventoryAdjustQuantities(input: $input) {
+mutation InventoryAdjustQuantities($input: InventoryAdjustQuantitiesInput!, $key: String!) {
+    inventoryAdjustQuantities(input: $input) @idempotent(key: $key) {
         inventoryAdjustmentGroup {
             createdAt
             reason
@@ -323,6 +324,7 @@ mutation InventoryAdjustQuantities($input: InventoryAdjustQuantitiesInput!) {
             }
         }
         userErrors {
+            code
             field
             message
         }

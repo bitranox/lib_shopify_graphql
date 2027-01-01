@@ -50,6 +50,9 @@ from ._lasting import open_session
 
 # Metafield operations
 from ._metafields import delete_metafield, delete_metafields
+from ._orders import (
+    iter_orders,
+)
 
 # Product operations
 from ._products import (
@@ -67,6 +70,15 @@ from ._products import (
 
 # Session management
 from ._session import ShopifySession, login, logout
+from ._set_quantities import (
+    set_inventory_quantities,
+)
+from ._stock import (
+    find_variant_listings,
+    get_stock_levels,
+    iter_variant_listings,
+    iter_variant_stock,
+)
 from ._throttle import ThrottleRetry
 
 # Variant operations
@@ -95,11 +107,16 @@ __all__ = [
     "delete_product",
     # Duplicate operations
     "duplicate_product",
+    "find_variant_listings",
     # Read operations
     "get_product_by_id",
     "get_product_by_sku",
     "get_product_id_from_sku",
+    "get_stock_levels",
+    "iter_orders",
     "iter_products",
+    "iter_variant_listings",
+    "iter_variant_stock",
     "list_products",
     "list_products_paginated",
     # Session operations
@@ -108,6 +125,7 @@ __all__ = [
     "open_session",
     "reorder_images",
     "set_inventory",
+    "set_inventory_quantities",
     "skucache_check",
     "skucache_clear",
     "skucache_rebuild",

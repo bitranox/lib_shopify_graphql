@@ -143,9 +143,7 @@ def open_session(
         True
     """
     if not credentials.access_token and not (credentials.client_id and credentials.client_secret):
-        raise AuthenticationError(
-            "Either access_token OR (client_id + client_secret) must be provided", shop_url=credentials.shop_url
-        )
+        raise AuthenticationError("Either access_token OR (client_id + client_secret) must be provided", shop_url=credentials.shop_url)
     own_provider = ShopifyTokenProvider(timeout=timeout)
     return LastingSession(
         credentials,

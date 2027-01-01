@@ -6,6 +6,7 @@ This module provides inventory set and adjust functionality.
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -17,7 +18,8 @@ from ..adapters.mutations import (
     INVENTORY_SET_QUANTITIES_MUTATION,
     VARIANT_INVENTORY_ITEM_QUERY,
 )
-from ..exceptions import GraphQLError, SessionNotActiveError, VariantNotFoundError
+from ..adapters.parsers import format_graphql_error
+from ..exceptions import GraphQLError, GraphQLErrorEntry, SessionNotActiveError, VariantNotFoundError
 from ..models import InventoryLevel, InventoryQuantityName, InventoryReason
 from ..models._operations import UserErrorData
 from ._common import _check_graphql_errors, _get_session_sku_resolver, _resolve_variant_identifier
@@ -63,7 +65,7 @@ def _resolve_location(
 
 
 def _check_inventory_user_errors(user_errors: list[UserErrorData], query: str, operation: str) -> None:
-    """Check for user errors in inventory mutation response.
+    """Raise when Shopify refused an inventory mutation, naming every refusal with its code.
 
     Args:
         user_errors: Parsed user errors from mutation response.
@@ -71,16 +73,23 @@ def _check_inventory_user_errors(user_errors: list[UserErrorData], query: str, o
         operation: Operation name for error message (e.g., "update", "adjust").
 
     Raises:
-        GraphQLError: If any user errors are present.
+        GraphQLError: If any user errors are present; its ``errors`` hold each one, the code under
+            ``extensions["code"]``.
     """
     if not user_errors:
         return
-    first_error = user_errors[0]
-    field_path = ".".join(first_error.field) if first_error.field else "unknown"
-    raise GraphQLError(
-        f"Inventory {operation} failed on field '{field_path}': {first_error.message}",
-        query=query,
+    entries = [
+        GraphQLErrorEntry(
+            message=error.message,
+            path=tuple(error.field or ()) or None,
+            extensions={"code": error.code} if error.code else None,
+        )
+        for error in user_errors
+    ]
+    named = "; ".join(
+        f"on field '{'.'.join(error.field or ()) or 'unknown'}': {format_graphql_error(entry)}" for error, entry in zip(user_errors, entries, strict=True)
     )
+    raise GraphQLError(f"Inventory {operation} failed {named}", errors=entries, query=query)
 
 
 def _build_set_quantities_input(
@@ -93,12 +102,12 @@ def _build_set_quantities_input(
     return {
         "name": InventoryQuantityName.AVAILABLE.value,
         "reason": reason.value,
-        "ignoreCompareQuantity": True,
         "quantities": [
             {
                 "inventoryItemId": inventory_item_id,
                 "locationId": location_id,
                 "quantity": quantity,
+                "changeFromQuantity": None,
             }
         ],
     }
@@ -119,6 +128,7 @@ def _build_adjust_quantities_input(
                 "inventoryItemId": inventory_item_id,
                 "locationId": location_id,
                 "delta": delta,
+                "changeFromQuantity": None,
             }
         ],
     }
@@ -180,7 +190,7 @@ def set_inventory(  # noqa: PLR0913 - public API: required args plus optional DI
     try:
         inventory_item_id = _get_inventory_item_id(session, variant_gid)
         input_data = _build_set_quantities_input(inventory_item_id, resolved_location, quantity, reason)
-        data = session.execute_graphql(INVENTORY_SET_QUANTITIES_MUTATION, variables={"input": input_data})
+        data = session.execute_graphql(INVENTORY_SET_QUANTITIES_MUTATION, variables={"input": input_data, "key": str(uuid.uuid4())})
 
         _check_graphql_errors(data, INVENTORY_SET_QUANTITIES_MUTATION)
         mutation_data = data.get("data", {}).get("inventorySetQuantities", {})
@@ -253,7 +263,7 @@ def adjust_inventory(  # noqa: PLR0913 - public API: required args plus optional
     try:
         inventory_item_id = _get_inventory_item_id(session, variant_gid)
         input_data = _build_adjust_quantities_input(inventory_item_id, resolved_location, delta, reason)
-        data = session.execute_graphql(INVENTORY_ADJUST_QUANTITIES_MUTATION, variables={"input": input_data})
+        data = session.execute_graphql(INVENTORY_ADJUST_QUANTITIES_MUTATION, variables={"input": input_data, "key": str(uuid.uuid4())})
 
         _check_graphql_errors(data, INVENTORY_ADJUST_QUANTITIES_MUTATION)
         mutation_data = data.get("data", {}).get("inventoryAdjustQuantities", {})

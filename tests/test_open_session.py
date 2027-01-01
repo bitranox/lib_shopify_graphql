@@ -104,7 +104,7 @@ def test_a_failed_renewal_does_not_fall_back_to_the_refused_token() -> None:
 
 @pytest.mark.os_agnostic
 def test_a_fixed_access_token_needs_no_login_and_is_not_renewed() -> None:
-    fixed = ShopifyCredentials(shop_url="test-shop.myshopify.com", access_token="fixed")  # noqa: S106 - a made-up value
+    fixed = ShopifyCredentials(shop_url="test-shop.myshopify.com", access_token="fixed")
     tokens, client = Tokens(), Client([ANSWER, http_error(401)])
     session = open_session(fixed, token_provider=tokens, graphql_client=client)
     session.execute_graphql(QUERY)

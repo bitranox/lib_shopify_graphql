@@ -311,6 +311,26 @@ class GraphQLError(ShopifyError):
         self.message = message
 
 
+class NoUsableAnswerError(ShopifyError):
+    """Shopify could not be reached, or its reply cannot be used.
+
+    Attributes:
+        may_have_run: Whether Shopify may have carried the request out all the same. It matters for a
+            write: False means it can be sent again without doing it twice.
+        message: Human-readable error description. It never holds the reply, which can name a buyer.
+
+    Example:
+        >>> NoUsableAnswerError("connection refused", may_have_run=False).may_have_run
+        False
+    """
+
+    def __init__(self, message: str, *, may_have_run: bool) -> None:
+        """Initialize the error."""
+        super().__init__(message)
+        self.message = message
+        self.may_have_run = may_have_run
+
+
 __all__ = [
     "AmbiguousSKUError",
     "AuthenticationError",
@@ -320,6 +340,7 @@ __all__ = [
     "GraphQLTimeoutError",
     "ImageNotFoundError",
     "ImageUploadError",
+    "NoUsableAnswerError",
     "ProductNotFoundError",
     "SessionNotActiveError",
     "ShopifyError",
