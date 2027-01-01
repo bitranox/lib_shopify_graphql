@@ -31,6 +31,9 @@ _UNAUTHORIZED = 401
 
 _DEFAULT_RETRY = ThrottleRetry()
 
+#: Stands where the token will be, until the first query fetches one.
+_NOT_FETCHED = ""
+
 
 class LastingSession(ShopifySession):
     """A session that fetches and renews its own token; :func:`open_session` makes it.
@@ -51,7 +54,7 @@ class LastingSession(ShopifySession):
         """Keep the login; nothing is sent."""
         super().__init__(
             _credentials=credentials,
-            _access_token="",
+            _access_token=_NOT_FETCHED,
             _token_provider=token_provider,
             _session_manager=ShopifySessionManager(),
             _graphql_client=graphql_client,
