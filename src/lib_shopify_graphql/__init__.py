@@ -195,6 +195,7 @@ from .shopify_client import (
     CacheCheckResult,
     CacheMismatch,
     ShopifySession,
+    ThrottleRetry,
     adjust_inventory,
     cache_clear_all,
     create_image,
@@ -214,6 +215,7 @@ from .shopify_client import (
     list_products_paginated,
     login,
     logout,
+    open_session,
     reorder_images,
     set_inventory,
     skucache_check,
@@ -305,6 +307,7 @@ __all__ = [
     "ShopifySessionInfo",
     "StagedUploadTarget",
     # Application ports (for dependency injection)
+    "ThrottleRetry",
     "TokenProviderPort",
     "UnsetType",
     "UpdateFailure",
@@ -343,6 +346,7 @@ __all__ = [
     # Shopify API - Session
     "login",
     "logout",
+    "open_session",
     "print_info",
     "reorder_images",
     "set_inventory",

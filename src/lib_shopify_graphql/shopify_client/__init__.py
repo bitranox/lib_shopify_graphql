@@ -45,6 +45,9 @@ from ._images import (
 # Inventory operations
 from ._inventory import adjust_inventory, set_inventory
 
+# Lasting session
+from ._lasting import open_session
+
 # Metafield operations
 from ._metafields import delete_metafield, delete_metafields
 
@@ -64,6 +67,7 @@ from ._products import (
 
 # Session management
 from ._session import ShopifySession, login, logout
+from ._throttle import ThrottleRetry
 
 # Variant operations
 from ._variants import update_product, update_variant
@@ -74,6 +78,7 @@ __all__ = [
     "CacheCheckResult",
     "CacheMismatch",
     "ShopifySession",
+    "ThrottleRetry",
     # Update operations
     "adjust_inventory",
     "cache_clear_all",
@@ -100,6 +105,7 @@ __all__ = [
     # Session operations
     "login",
     "logout",
+    "open_session",
     "reorder_images",
     "set_inventory",
     "skucache_check",

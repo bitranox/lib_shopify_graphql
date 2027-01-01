@@ -17,6 +17,7 @@ if TYPE_CHECKING:
         SKUResolverPort,
         TokenProviderPort,
     )
+    from ._throttle import ThrottleRetry
 
 from ..adapters.parsers import format_graphql_errors, parse_graphql_errors
 from ..composition import get_default_sku_resolver, get_default_token_provider
@@ -47,6 +48,7 @@ class ShopifySession:
         _session_manager: Port for session lifecycle management.
         _graphql_client: Port for executing GraphQL queries.
         _sku_resolver: Optional SKU resolver for SKU-to-GID lookups.
+        _throttle_retry: What to do when Shopify asks for patience; None hands its refusal back.
     """
 
     _credentials: ShopifyCredentials
@@ -58,6 +60,7 @@ class ShopifySession:
     _session_manager: SessionManagerPort = field(default_factory=_get_default_session_manager)
     _graphql_client: GraphQLClientPort = field(default_factory=_get_default_graphql_client)
     _sku_resolver: SKUResolverPort | None = field(default=None)
+    _throttle_retry: ThrottleRetry | None = field(default=None)
 
     @property
     def is_active(self) -> bool:
@@ -149,6 +152,12 @@ class ShopifySession:
         Returns:
             Parsed JSON response as a dictionary.
         """
+        if self._throttle_retry is None:
+            return self._send(query, variables)
+        return self._throttle_retry.run(lambda: self._send(query, variables))
+
+    def _send(self, query: str, variables: dict[str, Any] | None) -> dict[str, Any]:
+        """Send the query once."""
         self._session_manager.activate_session(self._raw_session)
         return self._graphql_client.execute(query, variables)
 
@@ -203,6 +212,7 @@ def login(
     token_provider: TokenProviderPort | None = None,
     session_manager: SessionManagerPort | None = None,
     graphql_client: GraphQLClientPort | None = None,
+    throttle_retry: ThrottleRetry | None = None,
 ) -> ShopifySession:
     """Authenticate with Shopify and create an active session.
 
@@ -224,6 +234,8 @@ def login(
         token_provider: Optional custom token provider (for testing/DI).
         session_manager: Optional custom session manager (for testing/DI).
         graphql_client: Optional custom GraphQL client (for testing/DI).
+        throttle_retry: What to do when Shopify asks for patience. By default its refusal is
+            handed back at once.
 
     Returns:
         An active ShopifySession ready for API calls.
@@ -265,6 +277,7 @@ def login(
             _session_manager=sm,
             _graphql_client=gc,
             _sku_resolver=sku_resolver,
+            _throttle_retry=throttle_retry,
         )
 
         shop_name = _verify_authentication(session, credentials)
