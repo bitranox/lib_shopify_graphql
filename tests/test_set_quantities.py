@@ -381,7 +381,43 @@ def test_an_item_outdated_only_in_a_later_round_may_have_been_set_before() -> No
 
 
 @pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {**DONE, "errors": [{"message": "wait", "path": ["inventorySetQuantities", "userErrors"], "extensions": {"code": "THROTTLED"}}]},
+        {**DONE, "errors": [{"message": "wait", "extensions": {"code": "THROTTLED"}}]},
+        {"errors": [{"message": "wait", "extensions": {"code": "THROTTLED"}}, {"message": "down"}]},
+    ],
+    ids=["inside the result", "beside a result", "beside another error"],
+)
+def test_a_write_that_may_have_begun_is_not_repeated_as_throttled(answer: dict[str, Any]) -> None:
+    pauses: list[float] = []
+    client = Client([answer] * TRIES)
+    assert session_on(client, pauses=pauses).execute_graphql("mutation { any }") == answer
+    assert (len(client.sent), pauses) == (1, [])
+
+
+@pytest.mark.os_agnostic
+def test_a_refusal_of_the_second_try_cannot_say_nothing_changed() -> None:
+    whole = refusal(("INVALID_LOCATION", ["input", "reason"], "no"))
+    assert outcomes(send(Client([late(), whole]), ONE)) == ["unclear"]
+
+
+@pytest.mark.os_agnostic
+def test_an_item_outdated_in_the_second_try_may_have_been_set_by_the_first() -> None:
+    assert outcomes(send(Client([late(), refusal(at(0)), levels(_1=5)]), ONE)) == ["unclear"]
+
+
+@pytest.mark.os_agnostic
+def test_an_error_code_of_another_type_keeps_what_was_set_before() -> None:
+    many = [QuantityToSet(inventory_item_id=str(number), quantity=1, change_from=0) for number in range(1, 252)]
+    odd = {"errors": [{"message": "m", "extensions": {"code": ["X"]}}]}
+    assert outcomes(send(Client([DONE, odd, odd]), *many)) == ["set"] * 250 + ["unclear"]
+
+
+@pytest.mark.os_agnostic
 def test_a_value_an_error_quotes_does_not_reach_the_result() -> None:
     quoting = ValueError("Invalid header value b'a-token'")
     (result,) = send(Client([quoting, quoting]), ONE)
-    assert (result.outcome.value, result.detail) == ("unclear", "ValueError")
+    assert result.outcome.value == "unclear"
+    assert "a-token" not in result.detail

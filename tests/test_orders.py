@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import urllib.error
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from email.message import Message
 from typing import Any
 
+import pydantic_core
 import pytest
 from shopify_stand_ins import THROTTLED, Client, Tokens, app_login, session_on
 
@@ -240,6 +240,13 @@ def test_an_unreadable_reply_never_quotes_the_buyer() -> None:
     assert (refused.value.__cause__, refused.value.__context__) == (None, None)
 
 
+def no_json() -> Exception:
+    """Return what the library's own client raises for a web page in place of a reply."""
+    with pytest.raises(ValueError, match="line 1") as raised:
+        pydantic_core.from_json(b"<html>")
+    return raised.value
+
+
 @pytest.mark.os_agnostic
 @pytest.mark.parametrize(
     ("answer", "reason"),
@@ -251,7 +258,7 @@ def test_an_unreadable_reply_never_quotes_the_buyer() -> None:
         ({"data": {"orders": 3}}, "not the shape"),
         (urllib.error.HTTPError("https://example.invalid", 503, "down", Message(), None), "503"),
         (ConnectionResetError("reset"), "reset"),
-        (json.JSONDecodeError("no JSON", "", 0), "no JSON"),
+        (no_json(), "no readable JSON"),
     ],
 )
 def test_no_usable_answer_is_one_kind_of_error(answer: dict[str, Any] | Exception, reason: str) -> None:

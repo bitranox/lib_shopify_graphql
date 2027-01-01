@@ -38,6 +38,8 @@ _T = TypeVar("_T")
 #: milliseconds and fails a larger one only when the socket is used, far from the bad value;
 #: one portable cap keeps the refusal identical on every platform.
 _MAX_TIMEOUT_SECONDS = 2147483
+#: How much of a refused login's answer the log and the error show.
+_ERROR_BODY_MAX = 500
 _TIMEOUT_RANGE_MESSAGE = f"timeout must be a finite number of seconds greater than 0 and at most {_MAX_TIMEOUT_SECONDS}"
 
 
@@ -260,12 +262,14 @@ class ShopifyTokenProvider:
         shop_url: str,
     ) -> NoReturn:
         """Handle HTTP errors from token request. Always raises."""
+        # A refused login can be answered with a whole web page.
+        body = exc.body if len(exc.body) <= _ERROR_BODY_MAX else f"{exc.body[:_ERROR_BODY_MAX]}..."
         logger.error(
             "Failed to obtain access token",
-            extra={"shop_url": shop_url, "status": exc.status, "body": exc.body},
+            extra={"shop_url": shop_url, "status": exc.status, "body": body},
         )
         raise AuthenticationError(
-            f"Failed to obtain access token: HTTP {exc.status} - {exc.body}",
+            f"Failed to obtain access token: HTTP {exc.status} - {body}",
             shop_url=shop_url,
         ) from exc
 

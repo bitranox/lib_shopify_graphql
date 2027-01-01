@@ -72,6 +72,8 @@ the server closes the connection or its socket's own timeout ends it.
 Open a session that keeps itself logged in, for a service that runs for days. Nothing is sent and no
 file is written until the first query; that query fetches a token. The token is renewed five minutes
 before its end, and once when Shopify answers HTTP 401. The session can be used from several threads.
+The query that renews a token waits for it; when that fails, the token in use serves on and the next try
+comes 30 seconds later at the earliest.
 
 **Parameters:**
 | Parameter | Type | Default | Description |
@@ -86,7 +88,8 @@ before its end, and once when Shopify answers HTTP 401. The session can be used 
 `create_sku_resolver(cache_path=..., graphql_client=session.graphql_client)` and pass it as `sku_resolver=`
 to a function that takes a SKU. `session.graphql_client` sends through the session, with its login.
 
-`ThrottleRetry(pause=5.0, tries=6)` asks a throttled query up to `tries` times, `pause` seconds apart.
+`ThrottleRetry(pause=5.0, tries=6)` asks a throttled query up to `tries` times, `pause` seconds apart. An
+answer that holds a result, or an error inside one, is not asked again: a write may have been carried out.
 `login()` takes it as `throttle_retry=` too, and does not wait without it.
 
 ---
@@ -568,9 +571,10 @@ level = adjust_inventory(session, "SKU-12345", delta=-5, reason="damaged")
 
 Set the available quantity of many inventory items at one location, up to 250 per request.
 
-Shopify refuses a request as a whole and names the items at fault; the others are sent again without
-them. Only a closed session is raised. Every other failure is the outcome of the items it concerns, so
-the results of earlier requests are never lost.
+Shopify names the items it refuses; the others are sent again without them. Whether those were already
+carried out with the refused request is not documented, so give `change_from`: with `None`, an item sent
+again overwrites a sale made in between. Only a closed session is raised. Every other failure is the
+outcome of the items it concerns, so the results of earlier requests are never lost.
 
 **Parameters:**
 | Parameter | Type | Default | Description |

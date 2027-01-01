@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import threading
+import time
 import urllib.error
-from datetime import timedelta
+from datetime import datetime, timedelta
 from email.message import Message
 from typing import TYPE_CHECKING, Any
 
@@ -129,6 +130,26 @@ def test_a_failed_early_renewal_is_not_tried_again_at_once() -> None:
     assert tokens.asked == 2
 
 
+class _SlowToFail(Tokens):
+    """Takes longer to fail than the pause after a failure lasts."""
+
+    def obtain_token(self, shop_url: str, client_id: str, client_secret: str) -> tuple[str, datetime]:
+        if self.failure is not None:
+            time.sleep(1.2 * _BRIEF.total_seconds())
+        return super().obtain_token(shop_url, client_id, client_secret)
+
+
+@pytest.mark.os_agnostic
+def test_a_renewal_that_hangs_until_it_fails_is_followed_by_the_whole_pause() -> None:
+    tokens, client = _SlowToFail(lifetime=timedelta(minutes=4)), Client([ANSWER] * 3)
+    session = _Brief(app_login(), timeout=1, throttle_retry=None, token_provider=tokens, graphql_client=client)
+    session.execute_graphql(QUERY)
+    tokens.failure = AuthenticationError("no answer")
+    session.execute_graphql(QUERY)
+    session.execute_graphql(QUERY)
+    assert tokens.asked == 2
+
+
 @pytest.mark.os_agnostic
 def test_no_query_waits_for_an_early_renewal_another_one_makes() -> None:
     tokens, client = Tokens(lifetime=timedelta(minutes=4)), Client([ANSWER] * 3)
@@ -199,7 +220,13 @@ def test_no_secret_shows_in_a_repr() -> None:
 
 
 @pytest.mark.os_agnostic
-@pytest.mark.parametrize("token", ["shpat_abc\n", "shpat abc", "shpat_\u00e4"])
+def test_blanks_around_a_token_are_taken_off() -> None:
+    credentials = ShopifyCredentials(shop_url="test-shop.myshopify.com", access_token=" a-token \t")
+    assert credentials.access_token == "a-token"
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("token", [" ", "shpat_abc\n", "shpat abc", "shpat_\u00e4"])
 def test_a_token_no_header_can_hold_is_refused_without_being_quoted(token: str) -> None:
     with pytest.raises(ValueError, match="access_token") as refused:
         ShopifyCredentials(shop_url="test-shop.myshopify.com", access_token=token)
@@ -214,6 +241,15 @@ def test_a_token_past_its_end_is_not_used_when_its_renewal_fails() -> None:
     tokens.failure = AuthenticationError("no answer")
     with pytest.raises(AuthenticationError):
         session.execute_graphql(QUERY)
+
+
+_BRIEF = timedelta(seconds=0.5)
+
+
+class _Brief(LastingSession):
+    """Leaves a renewal that failed alone for a short while."""
+
+    renewal_pause = _BRIEF
 
 
 class _Impatient(LastingSession):
@@ -297,6 +333,32 @@ def test_a_closed_session_sends_nothing() -> None:
     with pytest.raises(SessionNotActiveError):
         session.execute_graphql(QUERY)
     assert client.sent == []
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("answers", [[ANSWER], [http_error(401), ANSWER]], ids=["first login", "after a 401"])
+def test_a_query_waiting_for_a_login_is_not_sent_once_the_session_is_closed(answers: list[dict[str, Any] | Exception]) -> None:
+    class ClosedMeanwhile(Tokens):
+        def obtain_token(self, shop_url: str, client_id: str, client_secret: str) -> tuple[str, datetime]:
+            if self.asked == len(answers) - 1:
+                logout(session)
+            return super().obtain_token(shop_url, client_id, client_secret)
+
+    client = Client(list(answers))
+    session = open_session(app_login(), token_provider=ClosedMeanwhile(), graphql_client=client)
+    with pytest.raises(SessionNotActiveError):
+        session.execute_graphql(QUERY)
+    assert client.answers == [ANSWER]
+
+
+@pytest.mark.os_agnostic
+def test_a_closed_session_fetches_no_token() -> None:
+    tokens = Tokens()
+    session = open_session(app_login(), token_provider=tokens, graphql_client=Client())
+    logout(session)
+    with pytest.raises(SessionNotActiveError):
+        session.refresh_token()
+    assert tokens.asked == 0
 
 
 @pytest.mark.os_agnostic

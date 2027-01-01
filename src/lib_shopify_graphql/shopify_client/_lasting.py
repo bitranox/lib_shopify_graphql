@@ -47,7 +47,8 @@ class LastingSession(ShopifySession):
     """A session that fetches and renews its own token; :func:`open_session` makes it.
 
     It can be used from several threads: one token request runs at a time. A query without a usable token
-    waits for it, at most as long as the timeout; while the token in use holds, no query waits for its renewal.
+    waits for it, at most as long as the timeout. Near the end of a token one query renews it and waits for
+    that itself, at most once per ``renewal_pause`` when it fails; the others go on with the token in use.
     """
 
     renewal_pause = RENEWAL_PAUSE
@@ -82,16 +83,19 @@ class LastingSession(ShopifySession):
         """Fetch a new token now, whatever the age of the one in use, which stays when this fails.
 
         Raises:
+            SessionNotActiveError: The session is closed.
             AuthenticationError: Shopify refused the login.
             NoUsableAnswerError: Another query's login has not finished in time.
         """
+        self._check_open()
         with self._one_login():
             self._log_in(anew=True)
 
     def _send(self, query: str, variables: dict[str, Any] | None) -> dict[str, Any]:
-        if not self.is_active:
-            raise SessionNotActiveError("Session is not active. Please open a new one.")
+        self._check_open()
         used = self._ensure_token()
+        # Asked again after each login: the session can have been closed while the query waited for it.
+        self._check_open()
         try:
             return self._graphql_client.execute(query, variables)
         except urllib.error.HTTPError as exc:
@@ -99,7 +103,12 @@ class LastingSession(ShopifySession):
                 raise
         # The token was revoked or ended early. Shopify carried nothing out, so the query is sent once more.
         self._ensure_token(refused=used)
+        self._check_open()
         return self._graphql_client.execute(query, variables)
+
+    def _check_open(self) -> None:
+        if not self.is_active:
+            raise SessionNotActiveError("Session is not active. Please open a new one.")
 
     def _ensure_token(self, *, refused: int | None = None) -> int:
         """See to a token in use and return the number of its login.
@@ -132,11 +141,14 @@ class LastingSession(ShopifySession):
             return
         try:
             if self._ends_within(TOKEN_MARGIN):
-                # Set first, so that an error of any kind is followed by the pause.
-                self._renew_from = time.monotonic() + self.renewal_pause.total_seconds()
-                with suppress(AuthenticationError):
-                    self._log_in()
-                    self._renew_from = 0.0
+                before = self._logins
+                try:
+                    with suppress(AuthenticationError):
+                        self._log_in()
+                finally:
+                    # Counted from the end of the attempt: one that hangs would use the pause up by itself.
+                    failed = self._logins == before
+                    self._renew_from = time.monotonic() + self.renewal_pause.total_seconds() if failed else 0.0
         finally:
             self._token_lock.release()
 
@@ -145,6 +157,7 @@ class LastingSession(ShopifySession):
         if not self._token_lock.acquire(timeout=self._timeout):
             raise NoUsableAnswerError("another query's Shopify login has not finished", may_have_run=False)
         try:
+            self._check_open()
             yield
         finally:
             self._token_lock.release()

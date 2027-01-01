@@ -53,10 +53,14 @@ class _Said:
 
 @dataclass(frozen=True)
 class _Named:
-    """The entries of a write Shopify named, by their place in it."""
+    """The entries of a write Shopify named, by their place in it.
+
+    ``sent_before``: an earlier try of the same write got no answer, so Shopify may have carried it out.
+    """
 
     stale: tuple[int, ...]
     refused: dict[int, _Said]
+    sent_before: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,8 +82,9 @@ def set_inventory_quantities(
     """Set the available quantity of many inventory items at one location.
 
     Up to 250 items go into one write. Shopify names the items it refuses, and the others are sent again
-    without them: give ``change_from``, so that no sale made in between is overwritten. Nothing about Shopify is raised: a failure is the outcome
-    of the items it concerns, so what was set before it is never lost.
+    without them: give ``change_from``, so that no sale made in between is overwritten. Nothing about
+    Shopify is raised: a failure is the outcome of the items it concerns, so what was set before it is
+    never lost.
 
     Args:
         session: An open session. With :func:`open_session` a throttled write waits and goes out again.
@@ -141,7 +146,7 @@ def _send(writer: _Writer, part: Sequence[QuantityToSet]) -> list[_Said]:
             waiting = []
             break
         stale += [waiting[place] for place in verdict.stale]
-        if round_:
+        if round_ or verdict.sent_before:
             sent_before.update(waiting[place] for place in verdict.stale)
         said.update({waiting[place]: refusal for place, refusal in verdict.refused.items()})
         waiting = [number for place, number in enumerate(waiting) if place not in {*verdict.stale, *verdict.refused}]
@@ -153,7 +158,7 @@ def _send(writer: _Writer, part: Sequence[QuantityToSet]) -> list[_Said]:
 
 
 def _open_end(said: _Said) -> _Said:
-    """What is left of "nothing changed" once an earlier round has sent the entry."""
+    """What is left of "nothing changed" once an earlier round or try has sent the entry."""
     return replace(said, outcome=QuantityOutcome.UNCLEAR) if said.outcome is QuantityOutcome.NOT_SENT else said
 
 
@@ -179,6 +184,8 @@ def _write(writer: _Writer, entries: Sequence[QuantityToSet]) -> _Said | _Named:
         except ShopifyError as second:
             # Whatever the second failure says, the first one left the outcome open.
             return _Said(QuantityOutcome.UNCLEAR, str(second))
+        verdict = _verdict(reply.inventory_set_quantities.user_errors, len(entries))
+        return _open_end(verdict) if isinstance(verdict, _Said) else replace(verdict, sent_before=True)
     return _verdict(reply.inventory_set_quantities.user_errors, len(entries))
 
 

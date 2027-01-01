@@ -146,6 +146,12 @@ class ShopifyCredentials(BaseModel):
         description="OAuth client secret from Dev Dashboard (for partner apps)",
     )
 
+    @field_validator("access_token", mode="before")
+    @classmethod
+    def _strip_blanks(cls, v: object) -> object:
+        # HTTP ignores blanks around a header's value, so a token written with one has always worked.
+        return v.strip(" \t") if isinstance(v, str) else v
+
     @field_validator("shop_url")
     @classmethod
     def validate_shop_url(cls, v: str) -> str:

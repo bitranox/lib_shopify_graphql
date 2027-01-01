@@ -43,8 +43,9 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 - The `repr` of a session and of `ShopifyCredentials` no longer shows the access token or the client
   secret, and a refused value of the credentials is not quoted in the error.
-- An access token holding white space or a line break is refused when the credentials are built; it
-  failed later, at the request header.
+- An access token holding a line break, a blank inside or a character outside ASCII is refused when the
+  credentials are built; it failed later, at the request. Blanks around the token are taken off.
+- A failed login's answer is cut after 500 characters in the log and in the error; a whole web page went there.
 - A mutation error Shopify reports for the whole request (`field: null`) keeps its message; the
   caller got a validation error about `field` instead.
 

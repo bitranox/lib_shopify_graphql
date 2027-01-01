@@ -130,8 +130,8 @@ def _make_trickler(server_context: ssl.SSLContext, opening: bytes = TRICKLE_HEAD
     return trickle
 
 
-def _make_answerer(server_context: ssl.SSLContext) -> Callable[[socket.socket, threading.Event], None]:
-    """Build a handler that completes TLS and answers every request with one JSON body."""
+def _make_answerer(server_context: ssl.SSLContext, *, status: bytes = b"200 OK", body: bytes = ANSWER_BODY) -> Callable[[socket.socket, threading.Event], None]:
+    """Build a handler that completes TLS and answers every request with one body."""
 
     def answer(conn: socket.socket, stop: threading.Event) -> None:
         del stop  # answers at once; nothing to wait for
@@ -140,10 +140,12 @@ def _make_answerer(server_context: ssl.SSLContext) -> Callable[[socket.socket, t
             with server_context.wrap_socket(conn, server_side=True) as tls:
                 _read_request(tls)
                 tls.sendall(
-                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
-                    + str(len(ANSWER_BODY)).encode()
+                    b"HTTP/1.1 "
+                    + status
+                    + b"\r\nContent-Type: application/json\r\nContent-Length: "
+                    + str(len(body)).encode()
                     + b"\r\nConnection: close\r\n\r\n"
-                    + ANSWER_BODY
+                    + body
                 )
         except OSError:
             conn.close()
@@ -338,6 +340,18 @@ class TestTokenProviderTimeout:
         token, _ = ShopifyTokenProvider(timeout=ANSWER_TIMEOUT_SECONDS).obtain_token(f"127.0.0.1:{answering_port}", "client-id", "client-secret")
 
         assert token == "shpat_test"
+
+    def test_a_refusal_answered_with_a_whole_page_is_cut_in_the_log_and_the_error(
+        self, trusted_server_context: ssl.SSLContext, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        page = b"the reason" + b"x" * 5000
+        with _serve(_make_answerer(trusted_server_context, status=b"401 Unauthorized", body=page)) as port, pytest.raises(AuthenticationError) as refused:
+            ShopifyTokenProvider(timeout=ANSWER_TIMEOUT_SECONDS).obtain_token(f"127.0.0.1:{port}", "client-id", "client-secret")
+
+        assert "HTTP 401 - the reason" in str(refused.value)
+        logged = [str(vars(record)["body"]) for record in caplog.records if "body" in vars(record)]
+        assert [text[:10] for text in logged] == ["the reason"]
+        assert max(len(str(refused.value)), *map(len, logged)) < 700
 
     def test_trickling_server_fails_with_authentication_error_after_the_timeout(self, trickling_port: int) -> None:
         provider = ShopifyTokenProvider(timeout=TIMEOUT_SECONDS)

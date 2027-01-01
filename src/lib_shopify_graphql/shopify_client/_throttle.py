@@ -1,7 +1,8 @@
 """Waiting when Shopify asks for patience.
 
 Every query costs points from a bucket Shopify refills within seconds. With the bucket empty it answers
-``THROTTLED`` and carries nothing out, so the same query, a write included, can be sent again.
+``THROTTLED`` for the request as a whole and carries nothing out, so the same query, a write included, can
+be sent again. An error at a place inside the result is another matter: the write itself came before it.
 """
 
 from __future__ import annotations
@@ -14,10 +15,13 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 #: The code Shopify refuses a query with that only has to wait.
 THROTTLED = "THROTTLED"
+
+#: The errors that say Shopify did not begin with the request; after any other one nobody can say.
+_NOT_BEGUN = frozenset({THROTTLED, "ACCESS_DENIED", "MAX_COST_EXCEEDED", "SHOP_INACTIVE"})
 
 
 @dataclass(frozen=True)
@@ -62,15 +66,38 @@ class _Extensions(BaseModel):
 
 
 class _Error(BaseModel):
+    path: tuple[str | int, ...] | None = None
     extensions: _Extensions | None = None
+
+    @property
+    def code(self) -> str | None:
+        return self.extensions.code if self.extensions else None
 
 
 class _Refused(BaseModel):
+    data: dict[str, Any] | None = None
     errors: tuple[_Error, ...] | None = None
 
 
+def before_it_began(code: object, path: Sequence[str | int] | None) -> bool:
+    """Tell whether an error says that Shopify did not begin with the request.
+
+    Args:
+        code: The error's ``extensions.code``, of whatever type the reply holds.
+        path: The place in the result the error names.
+
+    Example:
+        >>> before_it_began("THROTTLED", ["inventorySetQuantities"])
+        True
+        >>> before_it_began("THROTTLED", ["inventorySetQuantities", "userErrors"])
+        False
+    """
+    # An error at a field inside the result comes after the mutation itself, whatever its code says.
+    return isinstance(code, str) and code in _NOT_BEGUN and len(path or ()) <= 1
+
+
 def is_throttled(reply: dict[str, Any]) -> bool:
-    """Tell whether Shopify asks for patience instead of answering.
+    """Tell whether Shopify asks for patience instead of answering, having carried nothing out.
 
     Example:
         >>> is_throttled({"errors": [{"message": "Throttled", "extensions": {"code": "THROTTLED"}}]})
@@ -83,7 +110,10 @@ def is_throttled(reply: dict[str, Any]) -> bool:
     except ValidationError:
         # Errors nobody can read are for the caller to judge; they ask for no patience.
         return False
-    return any(error.extensions is not None and error.extensions.code == THROTTLED for error in refused.errors or ())
+    errors = refused.errors or ()
+    if any(value is not None for value in (refused.data or {}).values()):
+        return False
+    return any(error.code == THROTTLED for error in errors) and all(before_it_began(error.code, error.path) for error in errors)
 
 
-__all__ = ["THROTTLED", "ThrottleRetry", "is_throttled"]
+__all__ = ["THROTTLED", "ThrottleRetry", "before_it_began", "is_throttled"]

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import http.client
-import json
 import socket
 import urllib.error
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -13,12 +12,11 @@ from pydantic import BaseModel, ValidationError
 from ..adapters.parsers._reply import PagePosition, ReplyPart
 from ..exceptions import AuthenticationError, GraphQLError, GraphQLTimeoutError, NoUsableAnswerError, SessionNotActiveError, ShopifyError
 from ._common import _check_graphql_errors
-from ._throttle import THROTTLED
+from ._throttle import before_it_began
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from ..exceptions import GraphQLErrorEntry
     from ._session import ShopifySession
 
 ReplyT = TypeVar("ReplyT", bound=ReplyPart)
@@ -27,8 +25,8 @@ PageT = TypeVar("PageT")
 #: What a request can fail with besides this library's own errors. A reply that is no JSON is a ValueError.
 _FAILURES = (OSError, http.client.HTTPException, ValueError)
 
-#: The errors that say Shopify did not begin with the request; after any other one nobody can say.
-_NOT_BEGUN = frozenset({THROTTLED, "ACCESS_DENIED", "MAX_COST_EXCEEDED", "SHOP_INACTIVE"})
+#: Said in place of a ValueError's own words, which can quote the value: a header's token, or the reply.
+_UNREADABLE = "the reply is no readable JSON, or the request could not be written"
 
 #: The status Shopify answers a query with whose token it does not take.
 _UNAUTHORIZED = 401
@@ -83,10 +81,8 @@ def ask(session: ShopifySession, query: str, variables: dict[str, Any], *, shape
         problem, may_have_run = f"Shopify's reply is not the shape asked for: {exc.error_count()} problem(s)", True
     except _FAILURES as exc:
         refused_login = isinstance(exc, urllib.error.HTTPError) and exc.code == _UNAUTHORIZED
-        # A ValueError can quote the value it refuses, such as the token of a header; one about JSON names a place.
-        quotes = isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError)
-        words = "" if quotes else f": {exc}"
-        problem, may_have_run = f"{type(exc).__name__}{words}", _transport_may_have_run(exc)
+        words = _UNREADABLE if isinstance(exc, ValueError) else str(exc)
+        problem, may_have_run = f"{type(exc).__name__}: {words}", _transport_may_have_run(exc)
     if refused_login:
         raise AuthenticationError(f"Shopify refused the login: {problem}", shop_url=session.info.shop_url)
     raise NoUsableAnswerError(problem, may_have_run=may_have_run)
@@ -103,14 +99,9 @@ def may_have_run(failure: ShopifyError) -> bool:
     if isinstance(failure, NoUsableAnswerError):
         return failure.may_have_run
     if isinstance(failure, GraphQLError):
-        return not failure.errors or not all(_before_it_began(error) for error in failure.errors)
+        return not failure.errors or not all(before_it_began((error.extensions or {}).get("code"), error.path) for error in failure.errors)
     # A timeout leaves it open; a refused login or a closed session sent nothing.
     return isinstance(failure, GraphQLTimeoutError)
-
-
-def _before_it_began(error: GraphQLErrorEntry) -> bool:
-    # An error at a field inside the result comes after the mutation itself, whatever its code says.
-    return (error.extensions or {}).get("code") in _NOT_BEGUN and len(error.path or ()) <= 1
 
 
 def pages(fetch: Callable[[str | None], PageT], *, position: Callable[[PageT], PagePosition]) -> Iterator[PageT]:
