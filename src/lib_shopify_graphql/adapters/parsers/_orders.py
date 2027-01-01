@@ -7,15 +7,15 @@ from datetime import datetime
 from pydantic import Field
 
 from ...models import Order, OrderBuyer, OrderLine, PostalAddress
-from ._reply import PagePosition, ReplyPart, ShopAmount, money_or_none
+from ._reply import PagePosition, ReplyId, ReplyPart, ShopAmount, money_or_none
 
 
 class _Variant(ReplyPart):
-    id: str
+    id: ReplyId
 
 
 class _Line(ReplyPart):
-    id: str
+    id: ReplyId
     sku: str | None = None
     title: str
     quantity: int
@@ -74,7 +74,7 @@ class _Address(ReplyPart):
 class OrderReply(ReplyPart):
     """One order with the first page of its lines."""
 
-    id: str
+    id: ReplyId
     name: str
     created_at: datetime
     updated_at: datetime

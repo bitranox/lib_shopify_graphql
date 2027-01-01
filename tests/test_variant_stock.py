@@ -162,3 +162,13 @@ def test_a_page_size_shopify_refuses_is_refused_at_once() -> None:
         iter_variant_listings(session, page_size=0)
     with pytest.raises(ValueError, match="page size"):
         find_variant_listings(session, "A", limit=0)
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("bad", ["7", "gid://shopify/Product/-1", "gid://shopify/Product/x", "gid://shopify/Product/7\n", ""])
+def test_an_id_that_is_none_of_shopifys_makes_the_reply_unusable(bad: str) -> None:
+    product = {"id": bad, "handle": "p", "status": "ACTIVE", "onlineStoreUrl": None}
+    node = {"id": "gid://shopify/ProductVariant/1", "sku": "A", "product": product}
+    answer = {"data": {"productVariants": {"nodes": [node], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+    with pytest.raises(NoUsableAnswerError, match="not the shape"):
+        find_variant_listings(session_on(Client([answer])), "A")

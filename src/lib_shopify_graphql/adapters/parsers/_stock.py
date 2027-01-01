@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import ConfigDict
 
 from ...models import VariantListing, VariantStock
-from ._reply import PagePosition, ReplyPart
+from ._reply import PagePosition, ReplyId, ReplyPart
 
 _AVAILABLE = "available"
 
@@ -24,7 +24,7 @@ class _Level(ReplyPart):
 
 class _Item(ReplyPart):
     # Without an id: Shopify answers an empty object for an id that names something else.
-    id: str | None = None
+    id: ReplyId | None = None
     inventory_level: _Level | None = None
 
 
@@ -44,13 +44,13 @@ class StockLevelsReply(ReplyPart):
 
 
 class _TrackedItem(ReplyPart):
-    id: str
+    id: ReplyId
     tracked: bool
     inventory_level: _Level | None = None
 
 
 class _StockVariant(ReplyPart):
-    id: str
+    id: ReplyId
     sku: str | None = None
     inventory_item: _TrackedItem
 
@@ -87,14 +87,14 @@ class VariantStockReply(ReplyPart):
 
 
 class _Product(ReplyPart):
-    id: str
+    id: ReplyId
     handle: str
     status: str
     online_store_url: str | None = None
 
 
 class _ListedVariant(ReplyPart):
-    id: str
+    id: ReplyId
     sku: str | None = None
     product: _Product
 
