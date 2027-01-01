@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from ...models import Money
@@ -22,8 +24,8 @@ class PagePosition(ReplyPart):
 
 
 class _Amount(ReplyPart):
-    amount: str
-    currency_code: str
+    amount: Decimal
+    currency_code: str = Field(min_length=3, max_length=3)
 
 
 class ShopAmount(ReplyPart):
@@ -33,7 +35,7 @@ class ShopAmount(ReplyPart):
 
     def money(self) -> Money:
         """Return the amount."""
-        return Money.model_validate({"amount": self.shop_money.amount, "currency_code": self.shop_money.currency_code})
+        return Money(amount=self.shop_money.amount, currency_code=self.shop_money.currency_code)
 
 
 def money_or_none(amount: ShopAmount | None) -> Money | None:

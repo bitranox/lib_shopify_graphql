@@ -7,8 +7,9 @@ once.
 
 from __future__ import annotations
 
+import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from ..adapters.mutations import INVENTORY_SET_QUANTITIES_MUTATION
@@ -35,6 +36,9 @@ _STALE = "CHANGE_FROM_QUANTITY_STALE"
 #: Refusals about the idempotency key: an earlier write under it may be under way.
 _KEY_IN_USE = "IDEMPOTENCY_"
 _ENTRIES = "quantities"
+_ITEM = re.compile(r"gid://shopify/InventoryItem/[0-9]{1,20}")
+#: The largest whole number of a GraphQL query.
+_INT_MAX = 2**31 - 1
 
 
 @dataclass(frozen=True)
@@ -73,8 +77,8 @@ def set_inventory_quantities(
 ) -> tuple[QuantityResult, ...]:
     """Set the available quantity of many inventory items at one location.
 
-    Up to 250 items go into one write. Shopify refuses a write as a whole and names the items at fault;
-    the others are then sent again without them. Nothing about Shopify is raised: a failure is the outcome
+    Up to 250 items go into one write. Shopify names the items it refuses, and the others are sent again
+    without them: give ``change_from``, so that no sale made in between is overwritten. Nothing about Shopify is raised: a failure is the outcome
     of the items it concerns, so what was set before it is never lost.
 
     Args:
@@ -119,17 +123,21 @@ def _result(entry: QuantityToSet, said: _Said) -> QuantityResult:
 def _send(writer: _Writer, part: Sequence[QuantityToSet]) -> list[_Said]:
     """Send one write, again without the entries Shopify names, until it takes the rest.
 
-    Shopify does not say whether the entries it did not name were carried out. Sending them again is safe:
-    one carried out before is stale by then, and the read that follows finds the wanted quantity.
+    Shopify does not document whether the entries it did not name were carried out. Sending them again is
+    safe where a quantity to replace is named: one carried out before is stale by then, and the read that
+    follows finds the wanted quantity. For the same reason nobody can say of a later round that nothing
+    changed, so its failure leaves the outcome open.
     """
-    said: dict[int, _Said] = {}
+    said = {number: refusal for number, entry in enumerate(part) if (refusal := _unusable(entry)) is not None}
     stale: list[int] = []
-    waiting = list(range(len(part)))
-    for _round in range(ROUNDS_MAX):
+    waiting = [number for number in range(len(part)) if number not in said]
+    for round_ in range(ROUNDS_MAX):
         if not waiting:
             break
         verdict = _write(writer, [part[number] for number in waiting])
         if isinstance(verdict, _Said):
+            if round_ and verdict.outcome is QuantityOutcome.NOT_SENT:
+                verdict = replace(verdict, outcome=QuantityOutcome.UNCLEAR)
             said.update(dict.fromkeys(waiting, verdict))
             waiting = []
             break
@@ -140,6 +148,15 @@ def _send(writer: _Writer, part: Sequence[QuantityToSet]) -> list[_Said]:
     said.update(dict.fromkeys(waiting, used_up))
     said.update(_settled(writer, {number: part[number] for number in stale}))
     return [said[number] for number in range(len(part))]
+
+
+def _unusable(entry: QuantityToSet) -> _Said | None:
+    # Shopify refuses a whole write over one value of the wrong form, and names nobody.
+    if _ITEM.fullmatch(_item(entry)) is None:
+        return _Said(QuantityOutcome.REFUSED, "its id is not one of an inventory item")
+    if any(abs(number) > _INT_MAX for number in (entry.quantity, entry.change_from or 0)):
+        return _Said(QuantityOutcome.REFUSED, "its quantity is beyond what Shopify can hold")
+    return None
 
 
 def _write(writer: _Writer, entries: Sequence[QuantityToSet]) -> _Said | _Named:
@@ -227,6 +244,10 @@ def _now(entry: QuantityToSet, held: int | None) -> _Said:
         return _Said(QuantityOutcome.UNCLEAR, "its quantity changed, and what it holds now did not come", _STALE)
     if held == entry.quantity:
         return _Said(QuantityOutcome.SET)
+    if held == entry.change_from:
+        return _Said(QuantityOutcome.NOT_SENT, "Shopify refused the write and did not say over which item", _STALE, held)
+    if entry.change_from is None:
+        return _Said(QuantityOutcome.UNCLEAR, "Shopify refused the write and did not say over which item", _STALE, held)
     return _Said(QuantityOutcome.STALE, "its quantity changed since it was read", _STALE, held)
 
 

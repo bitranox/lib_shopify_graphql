@@ -88,7 +88,7 @@ class QuantityOutcome(StrEnum):
 
     Attributes:
         SET: The item holds the quantity.
-        STALE: The item held another quantity than ``change_from``, and was left alone.
+        STALE: The item holds neither ``change_from`` nor the quantity wanted; ``available`` says what.
         REFUSED: Shopify refuses this item.
         NOT_SENT: Shopify did not begin with the write; nothing changed.
         UNCLEAR: The write may have been carried out. Read the quantity before setting it again.
@@ -109,7 +109,7 @@ class QuantityResult(BaseModel):
         outcome: What happened.
         detail: Why, in Shopify's words where there are any; empty when it was set.
         code: Shopify's code for a refusal.
-        available: What a stale item holds now.
+        available: What the item holds now, where it was read again.
     """
 
     model_config = ConfigDict(frozen=True)

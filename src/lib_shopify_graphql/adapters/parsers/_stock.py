@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pydantic import ConfigDict
+
 from ...models import VariantListing, VariantStock
 from ._reply import PagePosition, ReplyPart
 
@@ -123,7 +125,9 @@ class VariantListingsReply(ReplyPart):
 
 
 class WriteError(ReplyPart):
-    """One refusal of a write."""
+    """One refusal of a write; an index in its path may come as a number."""
+
+    model_config = ConfigDict(coerce_numbers_to_str=True)
 
     code: str | None = None
     field: tuple[str, ...] | None = None

@@ -13,6 +13,7 @@ from shopify_stand_ins import THROTTLED, Client, Tokens, app_login, session_on
 
 from lib_shopify_graphql import (
     AuthenticationError,
+    NoUsableAnswerError,
     SessionNotActiveError,
     ShopifyCredentials,
     ThrottleRetry,
@@ -103,6 +104,60 @@ def test_a_failed_renewal_does_not_fall_back_to_the_refused_token() -> None:
 
 
 @pytest.mark.os_agnostic
+def test_a_token_still_valid_serves_while_its_early_renewal_fails() -> None:
+    tokens, client = Tokens(lifetime=timedelta(minutes=4)), Client([ANSWER] * 3)
+    session = open_session(app_login(), token_provider=tokens, graphql_client=client)
+    session.execute_graphql(QUERY)
+    tokens.failure = AuthenticationError("no answer")
+    session.execute_graphql(QUERY)
+    tokens.failure = None
+    session.execute_graphql(QUERY)
+    assert [token for _query, _variables, token in client.sent] == ["token-1", "token-1", "token-3"]
+
+
+@pytest.mark.os_agnostic
+def test_a_token_past_its_end_is_not_used_when_its_renewal_fails() -> None:
+    tokens, client = Tokens(lifetime=timedelta(minutes=-1)), Client([ANSWER])
+    session = open_session(app_login(), token_provider=tokens, graphql_client=client)
+    session.execute_graphql(QUERY)
+    tokens.failure = AuthenticationError("no answer")
+    with pytest.raises(AuthenticationError):
+        session.execute_graphql(QUERY)
+
+
+class _AllRefusedTogether:
+    """Refuses the first token only once every thread has sent its query with it."""
+
+    def __init__(self, threads: int) -> None:
+        self._together = threading.Barrier(threads, timeout=5)
+        self._token = ""
+
+    def configure(self, shop_url: str, api_version: str, access_token: str) -> None:
+        del shop_url, api_version
+        self._token = access_token
+
+    def execute(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+        del query, variables
+        if self._token == "token-1":
+            self._together.wait()
+            raise http_error(401)
+        return ANSWER
+
+
+@pytest.mark.os_agnostic
+def test_many_queries_refused_at_once_log_in_once() -> None:
+    tokens = Tokens()
+    session = open_session(app_login(), token_provider=tokens, graphql_client=_AllRefusedTogether(8))
+    answers: list[dict[str, Any]] = []
+    threads = [threading.Thread(target=lambda: answers.append(session.execute_graphql(QUERY))) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert (answers, tokens.asked) == ([ANSWER] * 8, 2)
+
+
+@pytest.mark.os_agnostic
 def test_a_fixed_access_token_needs_no_login_and_is_not_renewed() -> None:
     fixed = ShopifyCredentials(shop_url="test-shop.myshopify.com", access_token="fixed")
     tokens, client = Tokens(), Client([ANSWER, http_error(401)])
@@ -127,8 +182,9 @@ def test_a_query_gives_up_waiting_for_another_ones_login() -> None:
     first.start()
     try:
         assert tokens.waiting.wait(5)
-        with pytest.raises(TimeoutError, match="login"):
+        with pytest.raises(NoUsableAnswerError, match="login") as caught:
             session.execute_graphql(QUERY)
+        assert caught.value.may_have_run is False
     finally:
         assert tokens.held is not None
         tokens.held.set()

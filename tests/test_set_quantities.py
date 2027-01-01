@@ -313,3 +313,62 @@ def test_a_refused_single_write_names_every_reason_with_its_code(write: Callable
         write(session_on(Client([ITEM_OF_VARIANT, refused])))
     assert "on field 'input.0.locationId': [INVALID_LOCATION] no location; on field 'unknown': and more" in str(raised.value)
     assert [(each.extensions or {}).get("code") for each in raised.value.errors] == ["INVALID_LOCATION", None]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("failure", [http_error(403), urllib.error.URLError(ConnectionRefusedError("no"))], ids=["403", "refused"])
+def test_a_later_round_that_fails_cannot_say_nothing_changed(failure: Exception) -> None:
+    # Shopify may have carried out the first round for the item it did not name.
+    results = send(Client([refusal(at(1, "INVALID_INVENTORY_ITEM")), failure]), ONE, TWO)
+    assert outcomes(results) == ["unclear", "refused"]
+
+
+@pytest.mark.os_agnostic
+def test_an_error_inside_the_result_comes_after_the_write() -> None:
+    nested = ["inventorySetQuantities", "inventoryAdjustmentGroup", "changes"]
+    answer = {**DONE, "errors": [{"message": "no", "path": nested, "extensions": {"code": "ACCESS_DENIED"}}]}
+    assert outcomes(send(Client([answer, answer]), ONE)) == ["unclear"]
+    whole = {"data": {"inventorySetQuantities": None}, "errors": [{"message": "no", "path": nested[:1], "extensions": {"code": "ACCESS_DENIED"}}]}
+    assert outcomes(send(Client([whole]), ONE)) == ["not_sent"]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "reply",
+    [[], None, "x", {"errors": [{"message": "m", "locations": ["x"]}]}, {"errors": [{"message": "m", "extensions": "x"}]}, {"errors": "x"}],
+)
+def test_a_reply_of_no_known_form_keeps_what_was_set_before(reply: Any) -> None:
+    many = [QuantityToSet(inventory_item_id=str(number), quantity=1, change_from=0) for number in range(1, 252)]
+    assert outcomes(send(Client([DONE, reply, reply]), *many)) == ["set"] * 250 + ["unclear"]
+
+
+@pytest.mark.os_agnostic
+def test_an_item_that_still_holds_its_old_quantity_is_not_called_stale() -> None:
+    nobody = refusal(("CHANGE_FROM_QUANTITY_STALE", ["input"], "stale"))
+    regardless = QuantityToSet(inventory_item_id="3", quantity=2, change_from=None)
+    results = send(Client([nobody, levels(_1=5, _2=7, _3=4)]), ONE, TWO, regardless)
+    assert outcomes(results) == ["not_sent", "stale", "unclear"]
+    assert [each.available for each in results] == [5, 7, 4]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize(
+    "bad",
+    [
+        QuantityToSet(inventory_item_id="1a", quantity=1, change_from=0),
+        QuantityToSet(inventory_item_id="gid://shopify/ProductVariant/1", quantity=1, change_from=0),
+        QuantityToSet(inventory_item_id="1", quantity=2**31, change_from=0),
+        QuantityToSet(inventory_item_id="1", quantity=1, change_from=-(2**31)),
+    ],
+    ids=["no number", "another thing", "quantity", "change_from"],
+)
+def test_one_unusable_entry_does_not_hold_up_the_others(bad: QuantityToSet) -> None:
+    client = Client([DONE])
+    assert outcomes(send(client, bad, TWO)) == ["refused", "set"]
+    assert written(client) == [("key-1", [item(2)])]
+
+
+@pytest.mark.os_agnostic
+def test_an_index_may_come_as_a_number() -> None:
+    answer = refusal(("INVALID_INVENTORY_ITEM", ["input", "quantities", 1, "inventoryItemId"], "unknown"))  # type: ignore[list-item]
+    assert outcomes(send(Client([answer, DONE]), ONE, TWO)) == ["set", "refused"]

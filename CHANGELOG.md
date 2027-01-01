@@ -19,8 +19,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - `ThrottleRetry(pause=5.0, tries=6)` waits and asks again when Shopify answers `THROTTLED`. It is on
   in `open_session()`; `login(throttle_retry=...)` takes it too and waits for nothing without it.
 - `set_inventory_quantities(session, quantities, location_id=...)` sets up to 250 quantities per
-  request and returns one result per item: set, stale (the item no longer holds the quantity named as
-  the one to replace), refused, not sent, or unclear. Items Shopify refuses are taken out and the
+  request and returns one result per item: set, stale (the item holds neither the quantity named as
+  the one to replace nor the wanted one), refused, not sent, or unclear. Items Shopify refuses are taken out and the
   others sent again; a write whose answer was lost is asked for once more under the same key.
 - `iter_variant_stock()` reads every variant with the quantity it holds at a location,
   `get_stock_levels()` the quantities of some inventory items, `iter_variant_listings()` every variant
@@ -34,7 +34,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
   idempotency key, and `changeFromQuantity: null` in place of `ignoreCompareQuantity`, which that
   version no longer knows. Checked against the schemas of 2026-01, 2026-04, 2026-07 and 2026-10; the
   default version stays 2026-01.
-- A refused inventory write names every reason with Shopify's error code, not only the first.
+- A refused inventory write names every reason with Shopify's error code, not only the first,
+  and `GraphQLError.errors` holds them.
 
 ### Fixed
 

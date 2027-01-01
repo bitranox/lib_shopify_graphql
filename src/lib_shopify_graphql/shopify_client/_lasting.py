@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import threading
 import urllib.error
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from ..adapters.constants import DEFAULT_GRAPHQL_TIMEOUT_SECONDS
 from ..adapters.shopify_sdk import ShopifyGraphQLClient, ShopifySessionManager, ShopifyTokenProvider
-from ..exceptions import AuthenticationError, SessionNotActiveError
+from ..exceptions import AuthenticationError, NoUsableAnswerError, SessionNotActiveError
 from ._session import ShopifySession
 from ._throttle import ThrottleRetry
 
@@ -63,45 +64,58 @@ class LastingSession(ShopifySession):
         self._timeout = timeout
         self._token_lock = threading.Lock()
         self._has_token = False
+        #: How many logins there were; the number names the token in use.
+        self._logins = 0
 
     def refresh_token(self) -> None:
         """Fetch a new token now, whatever the age of the one in use.
 
         Raises:
             AuthenticationError: Shopify refused the login.
-            TimeoutError: Another query's login has not finished in time.
+            NoUsableAnswerError: Another query's login has not finished in time.
         """
-        self._ensure_token(renew=True)
+        self._ensure_token(refused=self._logins)
 
     def _send(self, query: str, variables: dict[str, Any] | None) -> dict[str, Any]:
         if not self.is_active:
             raise SessionNotActiveError("Session is not active. Please open a new one.")
-        self._ensure_token(renew=False)
+        used = self._ensure_token()
         try:
             return self._graphql_client.execute(query, variables)
         except urllib.error.HTTPError as exc:
             if exc.code != _UNAUTHORIZED or self._credentials.access_token:
                 raise
         # The token was revoked or ended early. Shopify carried nothing out, so the query is sent once more.
-        self._ensure_token(renew=True)
+        self._ensure_token(refused=used)
         return self._graphql_client.execute(query, variables)
 
-    def _ensure_token(self, *, renew: bool) -> None:
+    def _ensure_token(self, *, refused: int | None = None) -> int:
+        """See to a token in use and return the number of its login.
+
+        Args:
+            refused: The login whose token is not to be used any more. When another query has logged in
+                since, its token serves and no further one is fetched.
+        """
         if not self._token_lock.acquire(timeout=self._timeout):
-            msg = "another query's Shopify login has not finished"
-            raise TimeoutError(msg)
+            raise NoUsableAnswerError("another query's Shopify login has not finished", may_have_run=False)
         try:
-            if renew or not self._has_token or self._ends_soon():
-                # Set first: a login that fails must not leave the old token in use.
+            if refused is not None and refused == self._logins:
+                # Set first: a login that fails must not leave the refused token in use.
+                self._has_token = False
+            if not self._has_token or self._ends_within(timedelta()):
                 self._has_token = False
                 self._log_in()
-                self._has_token = True
+            elif self._ends_within(TOKEN_MARGIN):
+                # The token in use still holds, so a login that fails now is tried again by the next query.
+                with suppress(AuthenticationError):
+                    self._log_in()
+            return self._logins
         finally:
             self._token_lock.release()
 
-    def _ends_soon(self) -> bool:
+    def _ends_within(self, margin: timedelta) -> bool:
         end = self._token_expiration
-        return end is not None and datetime.now(timezone.utc) >= end - TOKEN_MARGIN
+        return end is not None and datetime.now(timezone.utc) >= end - margin
 
     def _log_in(self) -> None:
         fixed = self._credentials.access_token
@@ -109,6 +123,8 @@ class LastingSession(ShopifySession):
             super().refresh_token()
         else:
             self._graphql_client.configure(self._credentials.shop_url, self._credentials.api_version, fixed)
+        self._has_token = True
+        self._logins += 1
 
 
 def open_session(

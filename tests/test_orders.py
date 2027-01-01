@@ -12,6 +12,7 @@ import pytest
 from shopify_stand_ins import THROTTLED, Client, Tokens, app_login, session_on
 
 from lib_shopify_graphql import (
+    AuthenticationError,
     GraphQLError,
     Money,
     NoUsableAnswerError,
@@ -244,8 +245,8 @@ def test_an_unreadable_reply_never_quotes_the_buyer() -> None:
     [
         ({"data": None}, "no data"),
         ({}, "no data"),
-        ({"errors": "down"}, "no data"),
-        ({"errors": ["down"], "data": {}}, "no data"),
+        ({"errors": "down"}, "not the shape"),
+        ({"errors": ["down"], "data": {}}, "not the shape"),
         ({"data": {"orders": 3}}, "not the shape"),
         (urllib.error.HTTPError("https://example.invalid", 503, "down", Message(), None), "503"),
         (ConnectionResetError("reset"), "reset"),
@@ -290,3 +291,33 @@ def test_a_closed_session_reads_nothing() -> None:
         with pytest.raises(SessionNotActiveError):
             list(iter_orders(session))
     assert len(client.sent) == 1
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("wrong", [{"amount": "", "currencyCode": "EUR"}, {"amount": "1.00", "currencyCode": "EURO"}], ids=["amount", "currency"])
+def test_an_unreadable_amount_is_the_one_kind_of_error(wrong: dict[str, str]) -> None:
+    with pytest.raises(NoUsableAnswerError, match="not the shape"):
+        list(iter_orders(session_on(Client([page(order(1, line(1), totalPriceSet={"shopMoney": wrong}))]))))
+
+
+@pytest.mark.os_agnostic
+def test_a_list_that_runs_in_a_circle_ends_in_an_error() -> None:
+    circle = [page(order(number, line(1)), following="ab"[number % 2]) for number in range(20)]
+    with pytest.raises(NoUsableAnswerError, match="next page"):
+        list(iter_orders(session_on(Client(list(circle)))))
+
+
+@pytest.mark.os_agnostic
+def test_a_login_refused_twice_is_an_authentication_error() -> None:
+    refused = [urllib.error.HTTPError("https://example.invalid", 401, "Unauthorized", Message(), None) for _ in range(2)]
+    with pytest.raises(AuthenticationError, match="401") as caught:
+        list(iter_orders(session_on(Client(list(refused)))))
+    assert (caught.value.__cause__, caught.value.__context__) == (None, None)
+
+
+@pytest.mark.os_agnostic
+def test_a_cursor_named_twice_in_a_row_ends_the_list_at_once() -> None:
+    client = Client([page(order(number, line(1)), following=cursor) for number, cursor in enumerate("abcccccc")])
+    with pytest.raises(NoUsableAnswerError, match="next page"):
+        list(iter_orders(session_on(client)))
+    assert len(client.sent) == 4
