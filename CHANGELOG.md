@@ -6,6 +6,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
 
+## [2.3.0] - 2027-01-01
+
 ### Added
 
 - `iter_orders(session, updated_since=..., query=..., with_buyer=False)` reads orders page by page,
