@@ -372,3 +372,16 @@ def test_one_unusable_entry_does_not_hold_up_the_others(bad: QuantityToSet) -> N
 def test_an_index_may_come_as_a_number() -> None:
     answer = refusal(("INVALID_INVENTORY_ITEM", ["input", "quantities", 1, "inventoryItemId"], "unknown"))  # type: ignore[list-item]
     assert outcomes(send(Client([answer, DONE]), ONE, TWO)) == ["set", "refused"]
+
+
+@pytest.mark.os_agnostic
+def test_an_item_outdated_only_in_a_later_round_may_have_been_set_before() -> None:
+    results = send(Client([refusal(at(1)), refusal(at(0)), levels(_1=5, _2=7)]), ONE, TWO)
+    assert outcomes(results) == ["unclear", "stale"]
+
+
+@pytest.mark.os_agnostic
+def test_a_value_an_error_quotes_does_not_reach_the_result() -> None:
+    quoting = ValueError("Invalid header value b'a-token'")
+    (result,) = send(Client([quoting, quoting]), ONE)
+    assert (result.outcome.value, result.detail) == ("unclear", "ValueError")

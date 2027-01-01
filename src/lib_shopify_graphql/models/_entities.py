@@ -115,7 +115,8 @@ class ShopifyCredentials(BaseModel):
 
     # lib_layered_config reads an unquoted all-digit value as an int, and a str field refuses an int.
     # The conversion is lossless, so turning it back into text restores what the operator wrote.
-    model_config = ConfigDict(frozen=True, coerce_numbers_to_str=True)
+    # A refused value is not quoted in the error: it can be a secret.
+    model_config = ConfigDict(frozen=True, coerce_numbers_to_str=True, hide_input_in_errors=True)
 
     shop_url: str = Field(
         ...,
@@ -128,6 +129,9 @@ class ShopifyCredentials(BaseModel):
     access_token: str | None = Field(
         default=None,
         min_length=1,
+        # It goes into a request header. One with a line break, as read from a file, would fail there.
+        pattern=r"^[!-~]+$",
+        repr=False,
         description="Direct Admin API access token (for custom apps, starts with shpat_)",
     )
     client_id: str | None = Field(
@@ -138,6 +142,7 @@ class ShopifyCredentials(BaseModel):
     client_secret: str | None = Field(
         default=None,
         min_length=1,
+        repr=False,
         description="OAuth client secret from Dev Dashboard (for partner apps)",
     )
 

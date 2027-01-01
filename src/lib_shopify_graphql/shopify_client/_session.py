@@ -28,6 +28,21 @@ from ._common import _get_default_graphql_client, _get_default_session_manager, 
 logger = logging.getLogger(__name__)
 
 
+class _SessionClient:
+    """A GraphQL client that sends through a session, and so with its login and its patience."""
+
+    def __init__(self, session: ShopifySession) -> None:
+        self._session = session
+
+    def configure(self, shop_url: str, api_version: str, access_token: str) -> None:
+        """Refuse: the session sees to the login itself."""
+        raise TypeError("A session's client takes its login from the session")
+
+    def execute(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Send the query through the session."""
+        return self._session.execute_graphql(query, variables)
+
+
 @dataclass
 class ShopifySession:
     """Active Shopify session wrapper.
@@ -52,10 +67,10 @@ class ShopifySession:
     """
 
     _credentials: ShopifyCredentials
-    _access_token: str
+    _access_token: str = field(repr=False)
     _is_active: bool = field(default=True)
     _token_expiration: datetime | None = field(default=None)
-    _raw_session: Any = field(default=None)
+    _raw_session: Any = field(default=None, repr=False)
     _token_provider: TokenProviderPort = field(default_factory=_get_default_token_provider)
     _session_manager: SessionManagerPort = field(default_factory=_get_default_session_manager)
     _graphql_client: GraphQLClientPort = field(default_factory=_get_default_graphql_client)
@@ -76,6 +91,18 @@ class ShopifySession:
             is_active=self._is_active,
             token_expiration=self._token_expiration,
         )
+
+    @property
+    def graphql_client(self) -> GraphQLClientPort:
+        """A client for a SKU or location resolver: its queries use this session's login.
+
+        Example:
+            >>> from lib_shopify_graphql import ShopifyCredentials, open_session
+            >>> session = open_session(ShopifyCredentials(shop_url="test-shop.myshopify.com", access_token="a-token"))
+            >>> callable(session.graphql_client.execute)
+            True
+        """
+        return _SessionClient(self)
 
     def get_credentials(self) -> ShopifyCredentials:
         """Get the credentials used for this session."""

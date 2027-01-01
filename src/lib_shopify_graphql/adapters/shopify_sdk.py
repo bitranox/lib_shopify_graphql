@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, NoReturn, TypeVar
 
@@ -422,7 +422,7 @@ class SessionInfo:
 
     shop_url: str
     api_version: str
-    access_token: str
+    access_token: str = field(repr=False)
 
 
 class ShopifySessionManager:

@@ -295,7 +295,7 @@ cache_clear_all(token_cache, sku_cache)
 
 # Rebuild SKU cache from Shopify
 session = login(credentials)
-sku_resolver = CachedSKUResolver(sku_cache, session._graphql_client)
+sku_resolver = CachedSKUResolver(sku_cache, session.graphql_client)
 count = skucache_rebuild(session, sku_resolver=sku_resolver)
 print(f"Cached {count} variant SKUs")
 

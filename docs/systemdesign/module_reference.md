@@ -560,7 +560,7 @@ Core functions exposed to users.
 
 **shopify_client._asking**
 * **Purpose:** One reply in the shape asked for or one kind of failure, and page after page; `may_have_run` tells a write that surely did not run from one that may have
-* **Why:** a reply can name a buyer, so its errors quote nothing of it and carry no cause
+* **Why:** a reply can name a buyer, so a `NoUsableAnswerError` quotes nothing of it and carries no cause; a `GraphQLError` holds Shopify's own messages
 
 **shopify_client._orders, ._stock, ._set_quantities**
 * **Purpose:** Orders; variants with their stock or their product page; many quantities in one write with one result per item
@@ -954,7 +954,7 @@ session = login(
 
 **Current Limitations:**
 * Domain layer is minimal (exceptions use Pydantic at boundary)
-* Only product-related operations implemented (orders, customers pending)
+* Orders are only read; customers are not covered
 
 **Implemented Features:**
 * Product CRUD operations (`create_product`, `get_product_by_id`, `update_product`, `delete_product`, `duplicate_product`)
@@ -969,11 +969,9 @@ session = login(
 * Full CLI with product and image commands
 
 **Future Enhancements:**
-* Add order query use cases
 * Add customer query use cases
 * Add sync subpackage for export/import (JSON, CSV, MySQL)
 * Add webhook handling
-* Add rate limit handling with backoff
 
 ---
 

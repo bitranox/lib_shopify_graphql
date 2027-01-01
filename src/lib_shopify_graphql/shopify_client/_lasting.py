@@ -9,23 +9,30 @@ by itself. Every function of this library takes either session.
 from __future__ import annotations
 
 import threading
+import time
 import urllib.error
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from ..adapters.constants import DEFAULT_GRAPHQL_TIMEOUT_SECONDS
 from ..adapters.shopify_sdk import ShopifyGraphQLClient, ShopifySessionManager, ShopifyTokenProvider
+from ..adapters.token_cache import CachedTokenProvider
 from ..exceptions import AuthenticationError, NoUsableAnswerError, SessionNotActiveError
 from ._session import ShopifySession
 from ._throttle import ThrottleRetry
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from ..application.ports import GraphQLClientPort, TokenProviderPort
     from ..models import ShopifyCredentials
 
 #: How long before its end a token is renewed.
 TOKEN_MARGIN = timedelta(minutes=5)
+
+#: How long a renewal that failed early is left alone, while the token in use still holds.
+RENEWAL_PAUSE = timedelta(seconds=30)
 
 #: The HTTP status Shopify answers a query with whose token it no longer takes.
 _UNAUTHORIZED = 401
@@ -39,9 +46,11 @@ _NOT_FETCHED = ""
 class LastingSession(ShopifySession):
     """A session that fetches and renews its own token; :func:`open_session` makes it.
 
-    It can be used from several threads: one token request runs at a time, and a query that has to wait
-    for it longer than the timeout gives up.
+    It can be used from several threads: one token request runs at a time. A query without a usable token
+    waits for it, at most as long as the timeout; while the token in use holds, no query waits for its renewal.
     """
+
+    renewal_pause = RENEWAL_PAUSE
 
     def __init__(
         self,
@@ -66,15 +75,18 @@ class LastingSession(ShopifySession):
         self._has_token = False
         #: How many logins there were; the number names the token in use.
         self._logins = 0
+        #: The monotonic time before which no early renewal is tried.
+        self._renew_from = 0.0
 
     def refresh_token(self) -> None:
-        """Fetch a new token now, whatever the age of the one in use.
+        """Fetch a new token now, whatever the age of the one in use, which stays when this fails.
 
         Raises:
             AuthenticationError: Shopify refused the login.
             NoUsableAnswerError: Another query's login has not finished in time.
         """
-        self._ensure_token(refused=self._logins)
+        with self._one_login():
+            self._log_in(anew=True)
 
     def _send(self, query: str, variables: dict[str, Any] | None) -> dict[str, Any]:
         if not self.is_active:
@@ -96,20 +108,44 @@ class LastingSession(ShopifySession):
             refused: The login whose token is not to be used any more. When another query has logged in
                 since, its token serves and no further one is fetched.
         """
+        if refused is None and self._holds():
+            self._renew_early()
+            return self._logins
+        with self._one_login():
+            anew = refused is not None and refused == self._logins
+            if anew:
+                # Set first: a login that fails must not leave the refused token in use.
+                self._has_token = False
+            if not self._holds():
+                self._has_token = False
+                self._log_in(anew=anew)
+            return self._logins
+
+    def _holds(self) -> bool:
+        return self._has_token and not self._ends_within(timedelta())
+
+    def _renew_early(self) -> None:
+        """Renew a token near its end; one query does it, and its failure is nobody's: the token still holds."""
+        if not self._ends_within(TOKEN_MARGIN) or time.monotonic() < self._renew_from:
+            return
+        if not self._token_lock.acquire(blocking=False):
+            return
+        try:
+            if self._ends_within(TOKEN_MARGIN):
+                # Set first, so that an error of any kind is followed by the pause.
+                self._renew_from = time.monotonic() + self.renewal_pause.total_seconds()
+                with suppress(AuthenticationError):
+                    self._log_in()
+                    self._renew_from = 0.0
+        finally:
+            self._token_lock.release()
+
+    @contextmanager
+    def _one_login(self) -> Generator[None]:
         if not self._token_lock.acquire(timeout=self._timeout):
             raise NoUsableAnswerError("another query's Shopify login has not finished", may_have_run=False)
         try:
-            if refused is not None and refused == self._logins:
-                # Set first: a login that fails must not leave the refused token in use.
-                self._has_token = False
-            if not self._has_token or self._ends_within(timedelta()):
-                self._has_token = False
-                self._log_in()
-            elif self._ends_within(TOKEN_MARGIN):
-                # The token in use still holds, so a login that fails now is tried again by the next query.
-                with suppress(AuthenticationError):
-                    self._log_in()
-            return self._logins
+            yield
         finally:
             self._token_lock.release()
 
@@ -117,9 +153,12 @@ class LastingSession(ShopifySession):
         end = self._token_expiration
         return end is not None and datetime.now(timezone.utc) >= end - margin
 
-    def _log_in(self) -> None:
+    def _log_in(self, *, anew: bool = False) -> None:
+        """Log in; ``anew`` passes over a token the provider keeps, since it is the one not wanted."""
         fixed = self._credentials.access_token
         if fixed is None:
+            if anew and isinstance(self._token_provider, CachedTokenProvider):
+                self._token_provider.invalidate(self._credentials.shop_url, self._credentials.client_id or "")
             super().refresh_token()
         else:
             self._graphql_client.configure(self._credentials.shop_url, self._credentials.api_version, fixed)
@@ -139,7 +178,7 @@ def open_session(
 
     Nothing is sent and nothing is written to disk. The first query fetches the token; it is renewed five
     minutes before its end, and once more when Shopify no longer takes it. The session has no SKU resolver:
-    pass one to the functions that take a SKU.
+    make one on ``session.graphql_client`` for the functions that take a SKU.
 
     Args:
         credentials: The store and the app's login, or a fixed access token.

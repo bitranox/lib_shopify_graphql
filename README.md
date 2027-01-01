@@ -266,7 +266,7 @@ for result in set_inventory_quantities(session, quantities, location_id="123"):
     print(result.inventory_item_id, result.outcome.value, result.detail)
 ```
 
-With `change_from`, an item sold in the meantime is left alone and reported as `stale`.
+With `change_from`, a sale made in the meantime is not overwritten: the item is reported as `stale`.
 
 ---
 

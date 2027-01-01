@@ -25,6 +25,8 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 - `iter_variant_stock()` reads every variant with the quantity it holds at a location,
   `get_stock_levels()` the quantities of some inventory items, `iter_variant_listings()` every variant
   with its product's page, and `find_variant_listings()` the ones with a SKU.
+- `session.graphql_client` is a client for `create_sku_resolver(graphql_client=...)` whose queries use the
+  session's login.
 - `NoUsableAnswerError`, a `ShopifyError` of the functions above: Shopify could not be reached or its
   reply cannot be used. `may_have_run` tells whether the request may still have been carried out.
 
@@ -39,6 +41,10 @@ the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ### Fixed
 
+- The `repr` of a session and of `ShopifyCredentials` no longer shows the access token or the client
+  secret, and a refused value of the credentials is not quoted in the error.
+- An access token holding white space or a line break is refused when the credentials are built; it
+  failed later, at the request header.
 - A mutation error Shopify reports for the whole request (`field: null`) keeps its message; the
   caller got a validation error about `field` instead.
 

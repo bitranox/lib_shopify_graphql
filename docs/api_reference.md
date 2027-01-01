@@ -2,7 +2,7 @@
 
 ### Core Functions
 
-#### `login(credentials, *, token_provider=None, session_manager=None, graphql_client=None)`
+#### `login(credentials, *, token_provider=None, session_manager=None, graphql_client=None, throttle_retry=None)`
 
 Authenticate with Shopify using client credentials grant.
 
@@ -13,6 +13,7 @@ Authenticate with Shopify using client credentials grant.
 | `token_provider` | `TokenProviderPort \| None` | `None` | Custom token provider for DI (uses default if None) |
 | `session_manager` | `SessionManagerPort \| None` | `None` | Custom session manager for DI (uses default if None) |
 | `graphql_client` | `GraphQLClientPort \| None` | `None` | Custom GraphQL client for DI (uses default if None) |
+| `throttle_retry` | `ThrottleRetry \| None` | `None` | How to wait when Shopify throttles (does not wait if None) |
 
 **Returns:** `ShopifySession` - Active session for API calls.
 
@@ -81,8 +82,9 @@ before its end, and once when Shopify answers HTTP 401. The session can be used 
 | `token_provider` | `TokenProviderPort \| None` | `None` | Custom token provider |
 | `graphql_client` | `GraphQLClientPort \| None` | `None` | Custom GraphQL client |
 
-**Returns:** `ShopifySession`. It has no SKU resolver of its own: pass `sku_resolver=` to a function
-that takes a SKU.
+**Returns:** `ShopifySession`. It has no SKU resolver of its own: make one with
+`create_sku_resolver(cache_path=..., graphql_client=session.graphql_client)` and pass it as `sku_resolver=`
+to a function that takes a SKU. `session.graphql_client` sends through the session, with its login.
 
 `ThrottleRetry(pause=5.0, tries=6)` asks a throttled query up to `tries` times, `pause` seconds apart.
 `login()` takes it as `throttle_retry=` too, and does not wait without it.
@@ -588,7 +590,7 @@ still hold, or `None` to set it whatever it holds.
 | `QuantityOutcome` | Meaning |
 |-------------------|---------|
 | `SET` | The item holds the quantity |
-| `STALE` | It no longer held `change_from`, and was left alone |
+| `STALE` | It holds neither `change_from` nor the wanted quantity |
 | `REFUSED` | Shopify refused this item |
 | `NOT_SENT` | The request did not run; nothing changed |
 | `UNCLEAR` | The request may have run: read the item again before acting |

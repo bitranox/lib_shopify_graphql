@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import urllib.error
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -250,7 +251,7 @@ def test_an_unreadable_reply_never_quotes_the_buyer() -> None:
         ({"data": {"orders": 3}}, "not the shape"),
         (urllib.error.HTTPError("https://example.invalid", 503, "down", Message(), None), "503"),
         (ConnectionResetError("reset"), "reset"),
-        (ValueError("no JSON"), "no JSON"),
+        (json.JSONDecodeError("no JSON", "", 0), "no JSON"),
     ],
 )
 def test_no_usable_answer_is_one_kind_of_error(answer: dict[str, Any] | Exception, reason: str) -> None:

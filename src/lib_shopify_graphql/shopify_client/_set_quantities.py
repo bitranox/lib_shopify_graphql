@@ -130,24 +130,31 @@ def _send(writer: _Writer, part: Sequence[QuantityToSet]) -> list[_Said]:
     """
     said = {number: refusal for number, entry in enumerate(part) if (refusal := _unusable(entry)) is not None}
     stale: list[int] = []
+    sent_before: set[int] = set()
     waiting = [number for number in range(len(part)) if number not in said]
     for round_ in range(ROUNDS_MAX):
         if not waiting:
             break
         verdict = _write(writer, [part[number] for number in waiting])
         if isinstance(verdict, _Said):
-            if round_ and verdict.outcome is QuantityOutcome.NOT_SENT:
-                verdict = replace(verdict, outcome=QuantityOutcome.UNCLEAR)
-            said.update(dict.fromkeys(waiting, verdict))
+            said.update(dict.fromkeys(waiting, _open_end(verdict) if round_ else verdict))
             waiting = []
             break
         stale += [waiting[place] for place in verdict.stale]
+        if round_:
+            sent_before.update(waiting[place] for place in verdict.stale)
         said.update({waiting[place]: refusal for place, refusal in verdict.refused.items()})
         waiting = [number for place, number in enumerate(waiting) if place not in {*verdict.stale, *verdict.refused}]
     used_up = _Said(QuantityOutcome.UNCLEAR, f"Shopify refused other items {ROUNDS_MAX} times")
     said.update(dict.fromkeys(waiting, used_up))
-    said.update(_settled(writer, {number: part[number] for number in stale}))
+    settled = _settled(writer, {number: part[number] for number in stale})
+    said.update({number: _open_end(each) if number in sent_before else each for number, each in settled.items()})
     return [said[number] for number in range(len(part))]
+
+
+def _open_end(said: _Said) -> _Said:
+    """What is left of "nothing changed" once an earlier round has sent the entry."""
+    return replace(said, outcome=QuantityOutcome.UNCLEAR) if said.outcome is QuantityOutcome.NOT_SENT else said
 
 
 def _unusable(entry: QuantityToSet) -> _Said | None:
@@ -245,9 +252,9 @@ def _now(entry: QuantityToSet, held: int | None) -> _Said:
     if held == entry.quantity:
         return _Said(QuantityOutcome.SET)
     if held == entry.change_from:
-        return _Said(QuantityOutcome.NOT_SENT, "Shopify refused the write and did not say over which item", _STALE, held)
+        return _Said(QuantityOutcome.NOT_SENT, "Shopify refused the write as outdated, and the item still holds the quantity named", _STALE, held)
     if entry.change_from is None:
-        return _Said(QuantityOutcome.UNCLEAR, "Shopify refused the write and did not say over which item", _STALE, held)
+        return _Said(QuantityOutcome.UNCLEAR, "Shopify refused the write as outdated, and no quantity to replace was named", _STALE, held)
     return _Said(QuantityOutcome.STALE, "its quantity changed since it was read", _STALE, held)
 
 

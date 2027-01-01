@@ -21,6 +21,9 @@ from lib_shopify_graphql import (
     logout,
     open_session,
 )
+from lib_shopify_graphql.adapters import CachedTokenProvider, JsonFileCacheAdapter
+from lib_shopify_graphql.composition import create_sku_resolver
+from lib_shopify_graphql.shopify_client._lasting import LastingSession
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -106,13 +109,101 @@ def test_a_failed_renewal_does_not_fall_back_to_the_refused_token() -> None:
 @pytest.mark.os_agnostic
 def test_a_token_still_valid_serves_while_its_early_renewal_fails() -> None:
     tokens, client = Tokens(lifetime=timedelta(minutes=4)), Client([ANSWER] * 3)
-    session = open_session(app_login(), token_provider=tokens, graphql_client=client)
+    session = _Impatient(app_login(), timeout=1, throttle_retry=None, token_provider=tokens, graphql_client=client)
     session.execute_graphql(QUERY)
     tokens.failure = AuthenticationError("no answer")
     session.execute_graphql(QUERY)
     tokens.failure = None
     session.execute_graphql(QUERY)
     assert [token for _query, _variables, token in client.sent] == ["token-1", "token-1", "token-3"]
+
+
+@pytest.mark.os_agnostic
+def test_a_failed_early_renewal_is_not_tried_again_at_once() -> None:
+    tokens, client = Tokens(lifetime=timedelta(minutes=4)), Client([ANSWER] * 3)
+    session = open_session(app_login(), token_provider=tokens, graphql_client=client)
+    session.execute_graphql(QUERY)
+    tokens.failure = AuthenticationError("no answer")
+    session.execute_graphql(QUERY)
+    session.execute_graphql(QUERY)
+    assert tokens.asked == 2
+
+
+@pytest.mark.os_agnostic
+def test_no_query_waits_for_an_early_renewal_another_one_makes() -> None:
+    tokens, client = Tokens(lifetime=timedelta(minutes=4)), Client([ANSWER] * 3)
+    session = open_session(app_login(), timeout=0.05, token_provider=tokens, graphql_client=client)
+    session.execute_graphql(QUERY)
+    tokens.held = threading.Event()
+    renewing = threading.Thread(target=session.execute_graphql, args=(QUERY,))
+    renewing.start()
+    try:
+        assert tokens.waiting.wait(5)
+        assert session.execute_graphql(QUERY) == ANSWER
+        assert client.sent[-1][2] == "token-1"
+    finally:
+        tokens.held.set()
+        renewing.join(5)
+    assert client.sent[-1][2] == "token-2"
+
+
+@pytest.mark.os_agnostic
+def test_a_renewal_asked_for_by_hand_keeps_the_token_when_it_fails() -> None:
+    tokens, client = Tokens(), Client([ANSWER] * 3)
+    session = open_session(app_login(), token_provider=tokens, graphql_client=client)
+    session.execute_graphql(QUERY)
+    tokens.failure = AuthenticationError("no answer")
+    with pytest.raises(AuthenticationError, match="no answer"):
+        session.refresh_token()
+    session.execute_graphql(QUERY)
+    tokens.failure = None
+    session.refresh_token()
+    session.execute_graphql(QUERY)
+    assert [token for _query, _variables, token in client.sent] == ["token-1", "token-1", "token-3"]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_a_token_not_wanted_any_more_is_not_taken_from_the_cache_again(tmp_path: Path, *, by_hand: bool) -> None:
+    provider = CachedTokenProvider(JsonFileCacheAdapter(tmp_path / "tokens.json"), Tokens())
+    client = Client([ANSWER, ANSWER] if by_hand else [ANSWER, http_error(401), ANSWER])
+    session = open_session(app_login(), token_provider=provider, graphql_client=client)
+    session.execute_graphql(QUERY)
+    if by_hand:
+        session.refresh_token()
+    session.execute_graphql(QUERY)
+    assert client.sent[-1][2] == "token-2"
+
+
+@pytest.mark.os_agnostic
+def test_a_sku_resolver_logs_in_through_the_session(tmp_path: Path) -> None:
+    node = {"id": "gid://shopify/ProductVariant/1", "sku": "ABC-1", "product": {"id": "gid://shopify/Product/7"}}
+    client = Client([http_error(401), {"data": {"productVariants": {"edges": [{"node": node}]}}}])
+    session = open_session(app_login(), token_provider=Tokens(), graphql_client=client)
+    resolver = create_sku_resolver(cache_path=tmp_path / "skus.json", graphql_client=session.graphql_client)
+    assert resolver.resolve("ABC-1", "test-shop.myshopify.com") == "gid://shopify/ProductVariant/1"
+    with pytest.raises(TypeError):
+        session.graphql_client.configure("other.myshopify.com", "2026-01", "t")
+
+
+@pytest.mark.os_agnostic
+def test_no_secret_shows_in_a_repr() -> None:
+    session = open_session(
+        ShopifyCredentials(shop_url="test-shop.myshopify.com", client_id="an-id", client_secret="hidden-secret"),
+        token_provider=Tokens(),
+    )
+    session.refresh_token()
+    shown = repr(session) + str(session.get_credentials()) + repr(session.get_raw_session())
+    assert "test-shop" in shown
+    assert not [secret for secret in ("hidden-secret", "token-1") if secret in shown]
+
+
+@pytest.mark.os_agnostic
+@pytest.mark.parametrize("token", ["shpat_abc\n", "shpat abc", "shpat_\u00e4"])
+def test_a_token_no_header_can_hold_is_refused_without_being_quoted(token: str) -> None:
+    with pytest.raises(ValueError, match="access_token") as refused:
+        ShopifyCredentials(shop_url="test-shop.myshopify.com", access_token=token)
+    assert "shpat" not in str(refused.value)
 
 
 @pytest.mark.os_agnostic
@@ -123,6 +214,12 @@ def test_a_token_past_its_end_is_not_used_when_its_renewal_fails() -> None:
     tokens.failure = AuthenticationError("no answer")
     with pytest.raises(AuthenticationError):
         session.execute_graphql(QUERY)
+
+
+class _Impatient(LastingSession):
+    """Tries an early renewal that failed again at once."""
+
+    renewal_pause = timedelta()
 
 
 class _AllRefusedTogether:

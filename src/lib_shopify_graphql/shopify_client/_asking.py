@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import json
 import socket
 import urllib.error
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -82,7 +83,10 @@ def ask(session: ShopifySession, query: str, variables: dict[str, Any], *, shape
         problem, may_have_run = f"Shopify's reply is not the shape asked for: {exc.error_count()} problem(s)", True
     except _FAILURES as exc:
         refused_login = isinstance(exc, urllib.error.HTTPError) and exc.code == _UNAUTHORIZED
-        problem, may_have_run = f"{type(exc).__name__}: {exc}", _transport_may_have_run(exc)
+        # A ValueError can quote the value it refuses, such as the token of a header; one about JSON names a place.
+        quotes = isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError)
+        words = "" if quotes else f": {exc}"
+        problem, may_have_run = f"{type(exc).__name__}{words}", _transport_may_have_run(exc)
     if refused_login:
         raise AuthenticationError(f"Shopify refused the login: {problem}", shop_url=session.info.shop_url)
     raise NoUsableAnswerError(problem, may_have_run=may_have_run)
